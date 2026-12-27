@@ -1,14 +1,7 @@
-"""
-================================================================================
-ASHES OF MICROGRAVITY — RESEARCH-GRADE COMBUSTION & SPACECRAFT FIRE SAFETY API
-================================================================================
-FastAPI Backend (v2.1.0) integrating:
-  1. Saffire-Calibrated 1D & Quasi-2D Analytical Physics Engine (de Ris / Quintiere)
-  2. NumPy-Accelerated 2D Transient Thermal-Pyrolysis PDE Solver (/simulate-2d)
-  3. 41-Feature Physics-Informed Neural Surrogate Ensemble with OOD Guardrails
-  4. Grounded NASA Literature RAG Engine (ChromaDB + Anti-Hallucination Filter)
-  5. Strict Pydantic Request & Response Contracts + Constants Provenance (7009A-inspired)
-================================================================================
+"""Ashes of Microgravity API (FastAPI).
+
+Serves the flame spread model, the 2D solver, the toxicology model, the neural surrogate
+and the NASA literature Q&A.
 """
 
 import json
@@ -26,7 +19,6 @@ load_dotenv()
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 logging.basicConfig(
@@ -46,7 +38,7 @@ for p in (str(BACKEND_DIR), str(PROJECT_ROOT)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-# Hard core dependency: fail fast if physics engine or material database is missing
+# Required: fail fast if the physics engine or material database is missing
 from fire_model import FireModel
 from materials import ALL_CATEGORIES, CORE_NASA_NAMES, MAT_DICT, MATERIALS_118
 from toxicology import (
@@ -121,20 +113,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# ------------------------------------------------------------------------------
-# Lightweight in-memory rate limiting (no extra dependency).
-# Protects the expensive endpoints (/simulate-2d, /rag -> Groq quota) from abuse.
-# Config via env: RATE_LIMIT_PER_MIN (default 120), RATE_LIMIT_HEAVY_PER_MIN (default 20),
-# RATE_LIMIT_DISABLED=1, TRUST_PROXY_HEADERS=1 (read client IP from X-Forwarded-For when
-# running behind a reverse proxy / Space; otherwise every user shares the proxy's IP).
-# ------------------------------------------------------------------------------
+# Simple in-memory rate limit that protects the heavy endpoints (/simulate-2d, /rag).
+# Env: RATE_LIMIT_PER_MIN, RATE_LIMIT_HEAVY_PER_MIN, RATE_LIMIT_DISABLED, TRUST_PROXY_HEADERS
+# (set it behind a reverse proxy so the real client IP is read from X-Forwarded-For).
 RATE_LIMIT_DISABLED = os.getenv("RATE_LIMIT_DISABLED", "0") == "1"
 RATE_LIMIT_PER_MIN = int(os.getenv("RATE_LIMIT_PER_MIN", "120"))
 RATE_LIMIT_HEAVY_PER_MIN = int(os.getenv("RATE_LIMIT_HEAVY_PER_MIN", "20"))
 TRUST_PROXY_HEADERS = os.getenv("TRUST_PROXY_HEADERS", "0") == "1"
 HEAVY_PATHS = {"/simulate-2d", "/rag", "/transient", "/compare-materials", "/sensitivity"}
 RATE_LIMIT_EXEMPT_PATHS = {"/", "/health"}
-RATE_LIMIT_EXEMPT_PREFIXES = ("/static", "/docs", "/redoc", "/openapi.json")
+RATE_LIMIT_EXEMPT_PREFIXES = ("/docs", "/redoc", "/openapi.json")
 
 
 class SlidingWindowLimiter:
@@ -198,9 +186,8 @@ async def rate_limit_middleware(request: Request, call_next):
     return await call_next(request)
 
 
-# CORS: defaults to wildcard (public demo, no credentials). For a real deployment set
-# ALLOWED_ORIGINS="https://your-site.example,https://other.example". Added AFTER the rate
-# limiter so it is the outermost layer and 429 responses still carry CORS headers.
+# CORS allows all origins by default (public demo, no credentials). Set ALLOWED_ORIGINS to
+# restrict it. Added after the rate limiter so 429 responses still carry CORS headers.
 ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",") if o.strip()] or ["*"]
 app.add_middleware(
     CORSMiddleware,
@@ -211,9 +198,7 @@ app.add_middleware(
 )
 
 
-# ==============================================================================
-# PYDANTIC REQUEST & RESPONSE SCHEMAS (Explicit OpenAPI & CI Contract)
-# ==============================================================================
+# Request and response schemas
 
 GeometryType = Literal["plate", "rod", "cylinder", "sphere"]
 EdgeBoundaryType = Literal["free", "clamped", "insulated"]
@@ -476,9 +461,7 @@ class HealthResponse(BaseModel):
     deployment_mode: Optional[str] = None
 
 
-# ==============================================================================
-# HELPER FUNCTIONS
-# ==============================================================================
+# Helpers
 
 def _ensure_material_exists(material_name: str) -> dict:
     if material_name not in MAT_DICT:
@@ -489,9 +472,7 @@ def _ensure_material_exists(material_name: str) -> dict:
     return MAT_DICT[material_name]
 
 
-# ==============================================================================
-# API ENDPOINTS
-# ==============================================================================
+# Endpoints
 
 @app.get("/materials", response_model=MaterialsListResponse, tags=["Data"], summary="Get all 118 thermophysical materials")
 def get_materials(category: Optional[str] = Query(default=None, description="Optional category filter")):
@@ -789,7 +770,7 @@ def metadata():
 @app.get("/health", response_model=HealthResponse, tags=["System"], summary="API and subsystem health status")
 def health():
     physics_ok = fire_model is not None and len(MAT_DICT) > 0
-    # Do NOT trigger lazy loads here — health probes must stay cheap.
+    # Do not trigger lazy loads here; health probes must stay cheap.
     surrogate_ok = _surrogate is not None and _surrogate is not False
     rag_ok = _kb is not None and _kb is not False
     rag_chunks = _kb.collection.count() if rag_ok else 0
@@ -809,7 +790,6 @@ def health():
 
 
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
-AUDIO_DIR = FRONTEND_DIR / "audio"
 
 class ToxicologyRequest(BaseModel):
     material: str = Field(..., min_length=1)
@@ -872,13 +852,6 @@ def toxicology_sim(req: ToxicologyRequest):
         ),
         "disclaimer": RESEARCH_DISCLAIMER,
     }
-
-if AUDIO_DIR.exists():
-    # Mount only audio assets at /static/audio rather than exposing the entire frontend directory
-    app.mount("/static/audio", StaticFiles(directory=AUDIO_DIR), name="audio")
-elif FRONTEND_DIR.exists():
-    app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
-
 
 @app.get("/", include_in_schema=False)
 def root():

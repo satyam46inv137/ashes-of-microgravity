@@ -1,32 +1,13 @@
-"""
-Fully nested Leave-One-Out (LOO) and Leave-One-Mission-Out (LOMO) validation
-for backend/fire_model.py.
+"""Nested leave-one-out (LOO) and leave-one-mission-out (LOMO) validation of backend/fire_model.py.
 
-WHY THIS EXISTS
----------------
-The old ai/loo_validation.py refits only 4 parameters per fold; the other
-empirical constants stay at values that were tuned on all 13 flight runs, so
-the held-out run has already "seen" the test point through them (leakage).
+ai/loo_validation.py refits only 4 parameters per fold, so the other constants (tuned on all
+13 runs) leak information about the held-out run. Here every fold resets all fitted constants,
+refits them on the training runs only (starting from a-priori bounds), and predicts the
+held-out run(s) with that fold's own parameters.
 
-Here, in EVERY fold:
-  1. all fitted constants are reset and refit using ONLY the training runs,
-  2. the optimiser starts from / is bounded by a-priori ranges that do NOT
-     depend on the all-data tuned values,
-  3. the held-out run(s) are predicted with the fold's own parameters.
-
-HOW IT WORKS
-------------
-fire_model.py reads its constants as module globals at call time, so we just
-setattr() them on the module for each evaluation (no changes to fire_model.py
-are required). Run from the repo root:
+Constants are set as module globals on fire_model at call time. Run from the repo root:
 
     python -m ai.nested_loo --csv ai/calibration_data_1d.csv --mode both --workers 4
-
-ADAPT BEFORE RUNNING (2 places marked ### ADAPT)
-------------------------------------------------
-  - load_materials(): how to get your materials dict
-  - PARAM_SPECS bounds: set from literature / physical reasoning, NOT around
-    the values you already tuned (that would re-introduce leakage)
 """
 import argparse
 import contextlib
@@ -45,11 +26,9 @@ try:
 except ModuleNotFoundError:  # running from inside backend/
     import fire_model as fm
 
-# ----------------------------------------------------------------------------
 # Parameters refit inside every fold: (module constant, lo, hi, log_scale)
-# ### ADAPT: bounds must be a-priori (literature / physics), wide, and
-# ### independent of your tuned values. Midpoint of the bounds is the prior.
-# ----------------------------------------------------------------------------
+# Bounds are a-priori (literature / physics) and independent of the tuned values.
+# The midpoint of each range is the prior.
 PARAM_SPECS = [
     ("L_PH_THIN_BASELINE_M",     0.001, 0.020, True),
     ("F_CONCURRENT_THIN_MICROG", 0.03,  0.80,  True),
@@ -103,7 +82,7 @@ _MATERIALS = None
 
 
 def load_materials():
-    """### ADAPT: return the dict {name: property_dict} used by FireModel."""
+    """Return the {name: property_dict} material dict used by FireModel."""
     global _MATERIALS
     if _MATERIALS is None:
         try:

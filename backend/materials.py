@@ -1,34 +1,8 @@
-"""
-================================================================================
-THERMOPHYSICAL & COMBUSTION MATERIAL DATABASE (118 Engineering & Aerospace Fuels)
-================================================================================
+"""Material database: 118 fuels with thermophysical and combustion properties.
 
-Primary Literature & Engineering Handbooks for Material Properties:
---------------------------------------------------------------------------------
-1. Tewarson, A. (2002). "Generation of Heat and Chemical Compounds in Fires."
-   SFPE Handbook of Fire Protection Engineering (3rd ed.), Section 3, Chapter 4.
-   -> Heat of gasification (L_v [kJ/kg]), heat of combustion (dH_c [MJ/kg]),
-      and pyrolysis/vaporization temperatures (T_pyro [K]).
-
-2. Quintiere, J. G. (2006). "Fundamentals of Fire Phenomena." John Wiley & Sons.
-   Appendix A: Thermophysical properties (rho_s, c_s, k_s) and thermal inertia
-   (k*rho*c) for polymers, cellulosics, fabrics, foams, and composites.
-
-3. ASTM D2863 / ISO 4589-2: Standard Test Method for Measuring the Minimum
-   Oxygen Concentration to Support Candle-Like Combustion of Plastics (LOI).
-
-4. UL 94: Standard for Safety of Flammability of Plastic Materials for Parts in
-   Devices and Appliances (HB, V-2, V-1, V-0 classifications).
-
-5. Incropera, F. P., & DeWitt, D. P. (2007). "Fundamentals of Heat and Mass
-   Transfer" (6th ed.). John Wiley & Sons, Appendix A.11.
-   -> Total hemispherical infrared surface emissivity (epsilon) for polymers,
-      textiles, wood/char, foams, and bare/oxidized metals.
-
-6. Jomaas, G., et al. (2015). Acta Astronautica, 109, 208-216.
-   -> NASA Saffire I-VI flight validation materials (SIBAL Standard Fabric,
-      PMMA, Nomex 450).
-================================================================================
+Main sources: Tewarson (SFPE Handbook, 2002) for heat of gasification and pyrolysis
+temperature, Quintiere (Fundamentals of Fire Phenomena, 2006) for conduction properties,
+Incropera and DeWitt (2007) for emissivity, and Jomaas et al. (2015) for the flight materials.
 """
 
 from typing import Dict, List, Any
@@ -186,14 +160,8 @@ RAW_MATERIALS_118: List[Dict[str, Any]] = [
 
 
 def _enrich_material(raw: Dict[str, Any]) -> Dict[str, Any]:
-    """
-    Enriches raw material entries with SI-consistent physical parameters and
-    derived fire-science metrics for compatibility with FireModel:
-      - L_v: Latent heat of pyrolysis/gasification in SI units [J/kg] (converted from L_v_kJkg)
-      - emissivity: Hemispherical IR surface emissivity [-] (Incropera & DeWitt, Table A.11)
-      - thermal_inertia: k * rho * c [W^2*s/(m^4*K^2)] (Quintiere, 2006)
-      - thermal_diffusivity_m2s: alpha_s = k / (rho * c) [m^2/s]
-      - heat_of_gasification_kJkg: H_g = c_s*(T_pyro - 298.15)/1000 + L_v_kJkg (Tewarson, 2002)
+    """Add SI units and derived values (L_v in J/kg, emissivity, thermal inertia, diffusivity,
+    heat of gasification) used by FireModel.
     """
     mat = dict(raw)
     name = mat["name"]

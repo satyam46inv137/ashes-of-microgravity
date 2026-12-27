@@ -10,4 +10,5 @@ venv/
 README.md
 .notebooks/
 .pytest_cache/
-*.mdai/papers/
+*.md
+ai/papers/

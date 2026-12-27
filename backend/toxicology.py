@@ -1,14 +1,7 @@
-"""
-================================================================================
-SPACECRAFT CREW TOXICOLOGY & PHYSIOLOGICAL TRAUMA ENGINE (NASA SMACs & ISO 13571)
-================================================================================
-Integrates microgravity combustion physics (FireModel) with:
-  1. Tewarson (SFPE Handbook Table 3-4.14) material-specific pyrolytic yields
-  2. Dynamic 1D Cabin Mass-Balance ODE with ECLSS Trace Contaminant Control decay
-  3. ISO 13571 / Purser Fractional Effective Dose (FED) with CO2 hyperventilation
-  4. Coburn-Forster-Kane (CFK) Carboxyhemoglobin (COHb%) kinetics & 100% O2 PBA washout
-  5. NASA JSC 20584 Spacecraft Maximum Allowable Concentrations (SMACs)
-================================================================================
+"""Crew toxicology model: cabin gas build-up from the flame model's burn rate.
+
+Combines species yields (Tewarson, SFPE Handbook), a cabin mass-balance ODE with scrubber
+decay, simplified ISO 13571 FED and Coburn-Forster-Kane COHb models, and NASA JSC 20584 SMACs.
 """
 
 import math
@@ -169,7 +162,7 @@ def _classify_toxic_profile(material: Dict[str, Any]) -> Dict[str, Any]:
             "clinical_mechanism": "Pyrolysis releases Hydrogen Fluoride (HF) and Perfluoroisobutylene (PFIB), causing delayed alveolar-capillary membrane breakdown.",
         }
 
-    if any(k in name for k in ("pvc", "vinyl", "cpvc", "modacrylic", "chlor")):
+    if any(k in name for k in ("pvc", "cpvc", "modacrylic", "chlor")):
         return {
             "chemical_class": "Organochlorine Polymer",
             "yields_gg": {"CO": 0.075, "HCN": 0.0, "HCl": 0.29, "HF": 0.0, "NO2": 0.002, "CO2": 0.95},
@@ -200,7 +193,7 @@ def _classify_toxic_profile(material: Dict[str, Any]) -> Dict[str, Any]:
             "clinical_mechanism": "Halogenated flame retardants quench gas-phase radicals, spiking incomplete-combustion CO and corrosive acid halides.",
         }
 
-    if "metal" in cat or any(k in name for k in ("lithium", "magnesium", "titanium", "zirconium")):
+    if any(k in name for k in ("lithium", "magnesium", "titanium", "zirconium")):
         return {
             "chemical_class": "Reactive / Combustible Metal",
             "yields_gg": {"CO": 0.0, "HCN": 0.0, "HCl": 0.0, "HF": 0.0, "NO2": 0.015, "CO2": 0.0},
@@ -264,11 +257,8 @@ def evaluate_crew_toxicity(
     crew_activity: str = "light_work",
     mask_don_minute: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """
-    Solves the coupled 1-minute ODE cabin gas mass balance & physiological uptake:
-      1. Cabin concentration ODE: dC_i/dt = (m_dot * y_i / V_cabin) - lambda_eclss * C_i
-      2. ISO 13571 / Purser Fractional Effective Dose (FED) with CO2 hyperventilation
-      3. Coburn-Forster-Kane (CFK) COHb% uptake & 100% O2 PBA washout after mask_don_minute
+    """Step the cabin gas balance once per minute and track FED and COHb.
+    Cabin: dC/dt = m_dot * y / V - lambda_eclss * C. An oxygen mask lowers COHb after mask_don_minute.
     """
     profile = _classify_toxic_profile(material)
     is_microg = g_level < 0.01
@@ -408,16 +398,16 @@ def evaluate_crew_toxicity(
     # Clinical Triage Classification
     if final_fed >= 0.30 or max_smac_1h_ratio >= 2.0 or final_cohb >= 15.0:
         triage_severity = "CRITICAL"
-        triage_action = "CRITICAL — IMMEDIATE PBA 100% O2 DONNING & MODULE ISOLATION"
+        triage_action = "CRITICAL: IMMEDIATE PBA 100% O2 DONNING & MODULE ISOLATION"
     elif max_smac_1h_ratio >= 1.0 or final_cohb >= 5.0 or soot_mg_m3 >= 15.0:
         triage_severity = "WARNING"
-        triage_action = "WARNING — DON OXYGEN MASK (PBA) & BOOST ECLSS SCRUBBING"
+        triage_action = "WARNING: DON OXYGEN MASK (PBA) & BOOST ECLSS SCRUBBING"
     elif max_smac_1h_ratio >= 0.35 or soot_mg_m3 >= 3.0:
         triage_severity = "CAUTION"
-        triage_action = "CAUTION — ACTIVATE TRACE CONTAMINANT CONTROL (TCCS)"
+        triage_action = "CAUTION: ACTIVATE TRACE CONTAMINANT CONTROL (TCCS)"
     else:
         triage_severity = "NOMINAL"
-        triage_action = "NOMINAL — WITHIN NASA 1-HR SMAC ENVELOPE"
+        triage_action = "NOMINAL: WITHIN NASA 1-HR SMAC ENVELOPE"
 
     clinical_pearls: List[str] = [
         (
@@ -435,13 +425,13 @@ def evaluate_crew_toxicity(
     if gases_report["HCN"]["ppm"] > 1.0:
         clinical_pearls.append(
             f"Cyanide Antidote Protocol: Elevated HCN ({gases_report['HCN']['ppm']:.2f} ppm) blocks "
-            "mitochondrial cytochrome c oxidase. Administer Hydroxocobalamin (Cyanokit, 5 g IV) — "
+            "mitochondrial cytochrome c oxidase. Administer Hydroxocobalamin (Cyanokit, 5 g IV); "
             "avoid nitrites which induce methemoglobinemia and worsen CO hypoxia."
         )
     if gases_report["HCl"]["ppm"] > 2.0 or gases_report["HF"]["ppm"] > 1.0:
         clinical_pearls.append(
             "Delayed Pulmonary Edema Watch: Corrosive acid halides (HCl/HF) cause delayed alveolar "
-            "capillary leak 6–24 hours post-exposure; mandate serial SpO2/auscultation checks."
+            "capillary leak 6 to 24 hours post-exposure; mandate serial SpO2/auscultation checks."
         )
 
     return {

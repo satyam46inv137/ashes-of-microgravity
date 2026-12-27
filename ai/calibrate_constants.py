@@ -116,7 +116,7 @@ def print_report(rows, mape, r2, label):
     print(f"\n{'=' * 95}")
     print(f"  {label}")
     if not rows or (isinstance(mape, float) and math.isnan(mape)):
-        print(f"  (No points in this tier — skipped)")
+        print("  (No points in this tier, skipped)")
         print(f"{'=' * 95}\n")
         return
     print(f"  MAPE = {mape:.2f}%  |  R2 = {r2:.3f}  |  Points = {len(rows)}")

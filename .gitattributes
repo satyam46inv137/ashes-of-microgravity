@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.pt binary
+*.npz binary
+*.sqlite3 binary
+*.bin binary
+*.png binary

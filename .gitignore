@@ -40,11 +40,12 @@ docker-compose.override.yml
 # Logs
 *.log
 
-# Legacy pickle scalers (replaced by .npz in ai/models/)
+# Legacy pickle scalers
 ai/models/*.pkl
 
-# HF cache (auto-downloaded)
+# HF cache
 .cache/
 
 # Vercel
-.vercel/ai/papers/
+.vercel/
+ai/papers/

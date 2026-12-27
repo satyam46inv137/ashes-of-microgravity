@@ -136,7 +136,7 @@ def test_fed_scales_with_exposure_at_early_times(pred_fpvc):
         sample_width_mm=150.0, exposure_minutes=20.0, cabin_volume_m3=106.0)
     ratio = tox_20["purser_fed_total"] / max(tox_10["purser_fed_total"], 1e-6)
     assert 1.5 < ratio < 2.5, \
-        f"FED should roughly double from 10→20 min, got ratio={ratio:.2f}"
+        f"FED should roughly double from 10 to 20 min, got ratio={ratio:.2f}"
 
 
 def test_eclss_scrubbers_reduce_peak_concentration(pred_fpvc):
@@ -149,4 +149,23 @@ def test_eclss_scrubbers_reduce_peak_concentration(pred_fpvc):
         sample_width_mm=150.0, exposure_minutes=600.0, cabin_volume_m3=106.0,
         eclss_active=False)
     ratio = tox_isolated["gases_ppm"]["CO"]["ppm"] / max(tox_active["gases_ppm"]["CO"]["ppm"], 1e-6)
-    assert ratio > 5.0, f"ECLSS should reduce CO by >5× at t=600min, got {ratio:.1f}×"
+    assert ratio > 5.0, f"ECLSS should reduce CO by >5x at t=600min, got {ratio:.1f}x"
+
+def test_chlorine_free_polymers_do_not_release_hcl():
+    from backend.toxicology import _classify_toxic_profile
+
+    eva = _classify_toxic_profile(MAT_DICT["Ethylene Vinyl Acetate (EVA)"])
+    assert eva["yields_gg"]["HCl"] == 0.0
+    cpvc = _classify_toxic_profile(MAT_DICT["Chlorinated Polyvinyl Chloride (CPVC)"])
+    assert cpvc["yields_gg"]["HCl"] > 0.0
+
+
+def test_waxes_and_coal_are_not_treated_as_metals():
+    from backend.toxicology import _classify_toxic_profile
+
+    for name in ("Paraffin Candle Wax", "Stearic Acid Solid", "Asphalt / Bitumen Binder", "Coal (Bituminous)"):
+        profile = _classify_toxic_profile(MAT_DICT[name])
+        assert profile["chemical_class"] != "Reactive / Combustible Metal", name
+        assert profile["yields_gg"]["CO"] > 0.0, name
+    magnesium = _classify_toxic_profile(MAT_DICT["Magnesium Solid Metal (Ribbon/Powder)"])
+    assert magnesium["chemical_class"] == "Reactive / Combustible Metal"

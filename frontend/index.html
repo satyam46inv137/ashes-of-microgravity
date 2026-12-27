@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Ashes of Microgravity — Spacecraft Combustion &amp; Crew Survivability Lab</title>
+<title>Ashes of Microgravity: Spacecraft Combustion &amp; Crew Survivability Lab</title>
 <meta name="description" content="Flight-calibrated multi-gravity flame spread, 2D thermal-pyrolysis PDE solver, and NASA SMAC spacecraft crew toxicology lab.">
 <meta name="theme-color" content="#060A14">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><text y=%27.9em%27 font-size=%2790%27>🔥</text></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27><circle cx=%2750%27 cy=%2750%27 r=%2740%27 fill=%27%23d98b61%27/></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -1356,13 +1356,13 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
         <div class="hero-eyebrow"><span class="hero-eyebrow-dot"></span> NASA SPACE APPS 2026 <span class="eyebrow-sep">/</span> FLAME IN FREEFALL</div>
         <p class="hero-kicker">A CONNECTED SPACECRAFT FIRE-RESEARCH WORKSPACE</p>
         <h1>Trace the flame.<br><em>Model the risk.</em></h1>
-        <p class="hero-desc">Explore how gravity, oxygen and airflow shape flame spread — then follow combustion products into a closed spacecraft cabin and examine modelled crew exposure.</p>
+        <p class="hero-desc">Explore how gravity, oxygen and airflow shape flame spread, then follow combustion products into a closed spacecraft cabin and examine modelled crew exposure.</p>
         <div class="hero-actions">
           <a class="hero-primary" href="#/fire-lab">Open fire simulation <span>↗</span></a>
           <a class="hero-secondary" href="#/validation">Explore flight evidence <span>→</span></a>
         </div>
-        <button class="hero-briefing-link" id="openStoryBtn" type="button"><span>▶</span> Watch the 30-second science story</button>
-        <div class="hero-trust-note"><span class="trust-mark">i</span><span>Research and screening models — not a certified spacecraft fire-safety or clinical decision system.</span></div>
+        <button class="hero-briefing-link" id="openStoryBtn" type="button">Watch the 30-second science story</button>
+        <div class="hero-trust-note"><span class="trust-mark">i</span><span>Research and screening models, not a certified spacecraft fire-safety or clinical decision system.</span></div>
       </div>
       <div class="hero-art-card">
         <div class="hero-art-head"><span><i class="art-live-dot"></i> FLAME BEHAVIOUR / GRAVITY COMPARISON</span><b>SCHEMATIC</b></div>
@@ -1421,7 +1421,7 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
     <div class="hero-data-rail">
       <div class="hero-data-item"><span>REFERENCE FLIGHT CASES</span><b>13</b><small>Saffire / BASS-II</small></div>
       <div class="hero-data-item"><span>MATERIAL LIBRARY</span><b>118 <small>modelled</small></b><small>3 with direct microgravity flight calibration</small></div>
-      <div class="hero-data-item"><span>NESTED LOO ERROR</span><b>10.4 – 12.3 <small>% MAPE</small></b><small>5.90% in-sample · 16 constants refit</small></div>
+      <div class="hero-data-item"><span>NESTED LOO ERROR</span><b>10.4-12.3 <small>% MAPE</small></b><small>5.90% in-sample · 16 constants refit</small></div>
       <div class="hero-data-rail-note"><span>ONE CONNECTED MODEL</span><b>FLAME <i>→</i> CABIN AIR <i>→</i> CREW EXPOSURE</b></div>
     </div>
   </div>
@@ -1463,13 +1463,11 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
 </section>
 
 <div class="story-theater" id="storyTheater" role="dialog" aria-modal="true">
-  <audio id="storyAudio" src="/static/audio/story.mp3" preload="auto"></audio>
   <div class="theater-card">
     <div class="theater-top">
       <div class="theater-top-copy"><span id="theaterStepLbl">SCENE 1 OF 5 · 30-SECOND SCIENCE STORY</span><small id="storyClock">00:00 / 00:30</small></div>
       <div style="display:flex;gap:8px;align-items:center">
-        <button class="btn" id="storyMuteBtn" type="button" style="padding:6px 12px;font-size:11px">🔊 Audio On</button>
-        <button class="btn" id="closeStoryBtn" type="button" style="padding:6px 14px;font-size:11px">✕ Close</button>
+        <button class="btn" id="closeStoryBtn" type="button" style="padding:6px 14px;font-size:11px">Close</button>
       </div>
     </div>
     <div class="story-progress-track" aria-hidden="true"><i id="storyProgress"></i></div>
@@ -1480,12 +1478,12 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
           <span class="scene-pill" id="scenePill">1.00g EARTH GRAVITY</span>
           <h3 class="scene-title" id="sceneTitle">Buoyancy Pulls Fresh Oxygen In</h3>
           <p class="scene-text" id="sceneText">On Earth, hot combustion gases are lighter than cool air. They rise rapidly, creating an upward plume that draws fresh oxygen into the flame base.</p>
-          <div class="scene-data" id="sceneData">Upward spread is 3.8×–5.2× faster than downward spread due to buoyant convection.</div>
+          <div class="scene-data" id="sceneData">Upward spread is 3.8x to 5.2x faster than downward spread due to buoyant convection.</div>
         </div>
         <div>
           <div style="display:flex;gap:8px;justify-content:space-between">
             <button class="btn" id="prevSceneBtn" type="button" style="padding:8px 12px">← Prev</button>
-            <button class="btn" id="storyPauseBtn" type="button" style="padding:8px 12px">Ⅱ Pause</button>
+            <button class="btn" id="storyPauseBtn" type="button" style="padding:8px 12px">Pause</button>
             <button class="btn pri" id="nextSceneBtn" type="button" style="padding:8px 15px;font-size:12px">Next →</button>
           </div>
           <div class="theater-dots" id="theaterDots">
@@ -1601,7 +1599,7 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
         <div class="sl">
           <label for="toxMask">Astronaut Puts On 100% O₂ Mask <b id="toxMaskV">No Mask</b></label>
           <input type="range" id="toxMask" min="0" max="60" step="1" value="0">
-          <div class="kpi-d">Slide right to simulate putting on a Portable Breathing Apparatus (PBA) at minute N—watch blood COHb% drop.</div>
+          <div class="kpi-d">Slide right to simulate putting on a Portable Breathing Apparatus (PBA) at minute N and watch blood COHb% drop.</div>
         </div>
       </aside>
       <div id="toxOut">
@@ -1629,7 +1627,7 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
     <button type="button" data-tab="trans">Burn-Through Over Time</button>
     <button type="button" data-tab="provenance">Equations &amp; NASA-STD-7009A Audit</button>
   </div>
-  <div class="validation-method-note"><b>HOW TO READ THESE METRICS</b><span>Core in-sample MAPE is 2.83% (5 runs), Combined 13-run in-sample MAPE is 5.90% (R² = 0.993). Under strict fully nested leave-one-out validation (refitting all 16 empirical constants from scratch per fold across 3 seeds), MAPE is 10.4–12.3%.</span></div>
+  <div class="validation-method-note"><b>HOW TO READ THESE METRICS</b><span>Core in-sample MAPE is 2.83% (5 runs), Combined 13-run in-sample MAPE is 5.90% (R² = 0.993). Under strict fully nested leave-one-out validation (refitting all 16 empirical constants from scratch per fold across 3 seeds), MAPE is 10.4-12.3%.</span></div>
   <div class="panel" id="wbPanel"></div>
 </section>
 
@@ -1653,9 +1651,9 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
     <article class="research-corpus-card">
       <div class="corpus-top"><span class="corpus-dot"></span> GROUNDED LITERATURE RAG</div>
       <div class="corpus-count">3,426 <small>chunks</small></div>
-      <p>ChromaDB vector index over NASA Saffire I–V, BASS-II, and SoFIE combustion reports with cosine-distance anti-hallucination filtering (≤ 1.4) and offline extractive fallback.</p>
-      <div class="corpus-sources"><span>SAFFIRE I–V</span><span>BASS-II</span><span>SoFIE</span><span>NTRS</span></div>
-      <small class="corpus-note">Research &amp; educational screening tool only — not a substitute for NASA-STD-6001B testing or clinical medical advice.</small>
+      <p>ChromaDB vector index over NASA Saffire I-V, BASS-II, and SoFIE combustion reports with cosine-distance anti-hallucination filtering (≤ 1.4) and offline extractive fallback.</p>
+      <div class="corpus-sources"><span>SAFFIRE I-V</span><span>BASS-II</span><span>SoFIE</span><span>NTRS</span></div>
+      <small class="corpus-note">Research &amp; educational screening tool only, not a substitute for NASA-STD-6001B testing or clinical medical advice.</small>
     </article>
   </div>
   <section class="research-ask-card">
@@ -1686,19 +1684,19 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
       <div class="dossier-label">FLIGHT VALIDATION &amp; SCIENTIFIC RIGOR</div>
       <h3>Honest Error Reporting (13 NASA Flight Runs)</h3>
       <div class="readme-metric-row"><b>2.83%</b><span><b>Core In-Sample MAPE</b> (R² = 1.000) across 5 wide-plate 101.3 kPa Saffire-I, II, and V runs.</span></div>
-      <div class="readme-metric-row"><b>5.90%</b><span><b>Combined In-Sample MAPE</b> (R² = 0.993) across all 13 Saffire I–V &amp; BASS-II runs (incl. rods, low-P, narrow sheets).</span></div>
-      <div class="readme-metric-row"><b>10.4–12.3%</b><span><b>Fully Nested Leave-One-Out MAPE</b> across 3 seeds — all 16 empirical constants refit from scratch per fold (median APE 6.8–11.2%).</span></div>
-      <p class="readme-caveat"><b>Key Physical Insight — Extinct ≠ Safe:</b> Even when flame spread extinguishes, an assumed 0.012 g/s smolder floor releases corrosive HCl from halogenated polymers (f-PVC), triggering CRITICAL crew triage while PMMA smolders benignly.</p>
+      <div class="readme-metric-row"><b>5.90%</b><span><b>Combined In-Sample MAPE</b> (R² = 0.993) across all 13 Saffire I-V &amp; BASS-II runs (incl. rods, low-P, narrow sheets).</span></div>
+      <div class="readme-metric-row"><b>10.4-12.3%</b><span><b>Fully Nested Leave-One-Out MAPE</b> across 3 seeds, all 16 empirical constants refit from scratch per fold (median APE 6.8-11.2%).</span></div>
+      <p class="readme-caveat"><b>Key physical insight, extinct does not mean safe:</b> Even when flame spread extinguishes, an assumed 0.012 g/s smolder floor releases corrosive HCl from halogenated polymers (f-PVC), triggering CRITICAL crew triage while PMMA smolders benignly.</p>
     </article>
     <article class="readme-panel">
       <div class="dossier-label">KNOWN LIMITATIONS &amp; NASA-STD-7009A ALIGNMENT</div>
       <h3>Scope &amp; Credibility Boundaries</h3>
       <ul class="readme-list">
-        <li><b>3 Flight-Validated Fuels of 118:</b> Direct microgravity telemetry exists for <b>SIBAL</b>, <b>PMMA</b>, and <b>Nomex 450</b> (used as proxy for Saffire-IV Nomex HT9040). Other 115 materials are thermophysical extrapolations with explicit applicability scores (0–100).</li>
+        <li><b>3 Flight-Validated Fuels of 118:</b> Direct microgravity telemetry exists for <b>SIBAL</b>, <b>PMMA</b>, and <b>Nomex 450</b> (used as proxy for Saffire-IV Nomex HT9040). Other 115 materials are thermophysical extrapolations with explicit applicability scores (0-100).</li>
         <li><b>Single-Point Regimes:</b> Low-pressure radiative feedback (55 kPa, Saffire-V S4) and near-LOI damping (26% O₂, Saffire-IV S2) rely on single runs and carry wider uncertainty.</li>
-        <li><b>Surrogate Is an Emulator:</b> It reproduces the physics engine (~2.2% avg gap on plates/fabrics, 16–26% on low-flow PMMA rods) and is not independently validated against flight data.</li>
+        <li><b>Surrogate Is an Emulator:</b> It reproduces the physics engine (~2.2% avg gap on plates/fabrics, 16-26% on low-flow PMMA rods) and is not independently validated against flight data.</li>
         <li><b>Well-Mixed Cabin Assumption:</b> Toxicology ODE models uniform cabin mixing (ISS 106 m³, Orion 9.3 m³, Gateway 60 m³, Mars 250 m³) with an assumed 2.1× 0g CO/soot multiplier.</li>
-        <li><b>Disclaimer:</b> Research and educational tool only — not clinical guidance or NASA-STD-6001B hardware certification.</li>
+        <li><b>Disclaimer:</b> Research and educational tool only, not clinical guidance or NASA-STD-6001B hardware certification.</li>
       </ul>
     </article>
   </div>
@@ -1714,11 +1712,7 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
     <span class="research-team-label">TEAM &amp; ATTRIBUTION</span>
     <div class="research-team-row">
       <b>Satyam Sharma</b>
-      <span>(B.Tech CSE — Data Science · Combustion physics, 2D PDE solver, PyTorch surrogate, FastAPI, frontend)</span>
-    </div>
-    <div class="research-team-row">
-      <b>Shivam Sharma</b>
-      <span>(MBBS — Clinical Medicine · Spacecraft crew toxicology, SMACs, ISO 13571 FED &amp; CFK COHb%)</span>
+      <span>(B.Tech CSE, Data Science. Combustion physics, 2D PDE solver, PyTorch surrogate, crew toxicology, FastAPI, frontend)</span>
       <span class="license-note">Apache License 2.0 · Not affiliated with NASA</span>
     </div>
   </div>
@@ -1726,7 +1720,7 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
 
 <footer data-page="shared">
   <div><b>Ashes of Microgravity</b> · NASA International Space Apps Challenge 2026 (Flame in Freefall)</div>
-  <div><b>Satyam Sharma</b> (B.Tech CSE — Data Science) &amp;<b>Shivam Sharma</b> (MBBS — Clinical Medicine) · Apache License 2.0</div>
+  <div><b>Satyam Sharma</b> (B.Tech CSE, Data Science) · Apache License 2.0</div>
 </footer>
 </main>
 </div>
@@ -1852,7 +1846,7 @@ function buildControls(){
     </div>
     <div class="sl"><label for="X">Cabin Oxygen (O₂) <b id="Xv"></b></label><input type="range" id="X" min="10" max="50" step="0.5"></div>
     <div class="sl"><label for="V">Airflow / Ventilation <b id="Vv"></b></label><input type="range" id="V" min="0" max="50" step="0.5"></div>
-    <button class="adv-btn" id="advBtn" type="button"><span>⚙ Geometry, Thickness &amp; Edge Settings</span><span>+</span></button>
+    <button class="adv-btn" id="advBtn" type="button"><span>Geometry, Thickness &amp; Edge Settings</span><span>+</span></button>
     <div class="adv-box" id="advPanel">
       <div class="sl"><label for="P">Cabin Pressure <b id="Pv"></b></label><input type="range" id="P" min="10" max="150" step="0.1"></div>
       <div class="sl"><label for="T">Sample Thickness <b id="Tv"></b></label><input type="range" id="T" min="0.1" max="25" step="0.01"></div>
@@ -1891,7 +1885,7 @@ function fillMat(){
   let html='';
   const nasaList=CORE.filter(n=>MATS.some(m=>m.name===n));
   if(nasaList.length){
-    html+='<optgroup label="⭐ NASA Flight-Tested">';
+    html+='<optgroup label="NASA Flight-Tested">';
     nasaList.forEach(n=>{html+=`<option value="${esc(n)}">${esc(n)}</option>`});
     html+='</optgroup>';
   }
@@ -1928,11 +1922,11 @@ function setPre(k){
 
 function plainExplanation(q,r){
   if(r.is_extinct){
-    return `✅ Self-Extinguishing: Under these conditions, ${q.m} cannot sustain a flame (${r.extinction_reason}). However, overheating can still release toxic fumes—check Step 02 below.`;
+    return `Self-extinguishing: under these conditions, ${q.m} cannot sustain a flame (${r.extinction_reason}). However, overheating can still release toxic fumes. Check Step 02 below.`;
   }
   const speedDesc=r.flame_spread_mms>1.0?"fast-spreading (high cabin hazard)":(r.flame_spread_mms>0.2?"steady creeping":"slow smoldering");
   const edgeNote=q.edge==="clamped"?" Metal frame clamps absorb heat and slow the edges into a curved front.":(q.W<200&&q.edge==="free"?" Narrow free edges pull in extra side oxygen, speeding up the burn.":"");
-  return `🔥 ${speedDesc.charAt(0).toUpperCase()+speedDesc.slice(1)} flame at ${r.flame_spread_mms} mm/s (${(r.flame_spread_mms*6).toFixed(1)} cm per minute) in the ${r.thermal_regime?.toLowerCase()||'solid'} fuel regime.${edgeNote}`;
+  return `${speedDesc.charAt(0).toUpperCase()+speedDesc.slice(1)} flame at ${r.flame_spread_mms} mm/s (${(r.flame_spread_mms*6).toFixed(1)} cm per minute) in the ${r.thermal_regime?.toLowerCase()||'solid'} fuel regime.${edgeNote}`;
 }
 
 async function up(){
@@ -1959,7 +1953,7 @@ async function up(){
           </div>
           <div style="text-align:right;font:500 11.5px 'JetBrains Mono',monospace;color:var(--mu)">
             <div>UL-94 Rating: <b style="color:var(--tx)">${esc(r.ul94)}</b></div>
-            <div>Earth LOI: <b style="color:var(--tx)">${m.LOI??'—'}% O₂</b></div>
+            <div>Earth LOI: <b style="color:var(--tx)">${m.LOI??'-'}% O₂</b></div>
           </div>
         </div>
         <div class="verdict-plain">${esc(plainExplanation(q,r))}</div>
@@ -2005,11 +1999,11 @@ async function up(){
 function renderToxicology(tox){
   const gases=tox.gases_ppm||{};
   const gasLabels={
-    CO:"Carbon Monoxide (CO — blocks blood O₂)",
-    HCN:"Hydrogen Cyanide (HCN — blocks cell energy)",
-    HCl:"Hydrogen Chloride (HCl — burns airways)",
-    HF:"Hydrogen Fluoride (HF — lung edema)",
-    NO2:"Nitrogen Dioxide (NO₂ — lung irritant)"
+    CO:"Carbon Monoxide (CO: blocks blood O₂)",
+    HCN:"Hydrogen Cyanide (HCN: blocks cell energy)",
+    HCl:"Hydrogen Chloride (HCl: burns airways)",
+    HF:"Hydrogen Fluoride (HF: lung edema)",
+    NO2:"Nitrogen Dioxide (NO₂: lung irritant)"
   };
   const gasBars=Object.keys(gasLabels).map(g=>{
     const info=gases[g]||{ppm:0,nasa_smac_1h_ppm:1,smac_1h_ratio:0,exceeds_1h_smac:false};
@@ -2078,7 +2072,7 @@ function renderToxicology(tox){
       <div class="kpi">
         <div class="kpi-k">Floating Soot Cloud</div>
         <div class="kpi-v">${tox.suspended_soot_mg_m3}<small>mg/m³</small></div>
-        <div class="kpi-d">Soot never settles in 0g—stays in cabin air.</div>
+        <div class="kpi-d">Soot never settles in 0g and stays in cabin air.</div>
       </div>
     </div>
 
@@ -2094,7 +2088,7 @@ function renderToxicology(tox){
       </div>
     </div>
 
-    ${(tox.clinical_pearls||[]).map(p=>`<div class="pearl">🩺 <b>Flight Surgeon Note:</b> ${esc(p)}</div>`).join('')}
+    ${(tox.clinical_pearls||[]).map(p=>`<div class="pearl"><b>Clinical note (illustrative):</b> ${esc(p)}</div>`).join('')}
   `;
 }
 
@@ -2131,7 +2125,7 @@ async function update2D(q){
       $('pdeControls').innerHTML='<span class="pde-status-note">No sustained flame front in this run.</span>';return;
     }
     $('pdeControls').innerHTML=`
-      <button class="btn" id="pdePlay" type="button">⏸ Pause</button>
+      <button class="btn" id="pdePlay" type="button">Pause</button>
       <div class="sl pde-time-control"><label for="pdeStep">ELAPSED <b id="pdeStepLbl">0 s</b></label><input type="range" id="pdeStep" min="0" max="${sim.snapshots.length-1}" value="0"></div>
       <label class="pde-ignition-control"><span>IGNITION</span><select id="pdeIgn"><option value="line" ${ignition.mode==='line'?'selected':''}>Line</option><option value="point" ${ignition.mode==='point'?'selected':''}>Spot · click sheet</option><option value="edge" ${ignition.mode==='edge'?'selected':''}>Edge</option></select></label>
       <span class="pde-status-note" id="pdeIgnHint">${ignition.mode==='point'?'Click inside the sheet to place a spot ignition.':'Select Spot to place a custom ignition point.'}</span>`;
@@ -2139,10 +2133,10 @@ async function update2D(q){
     let idx=0,playing=true;
     const draw=()=>{if(!$('pdeCv')||requestId!==window.__ashesPdeRequest)return;$('pdeStepLbl').textContent=`${sim.snapshots[idx].t} s`;$('pdeStep').value=idx;render2D(sim,idx);};
     draw();
-    pdeAnim=setInterval(()=>{if(requestId!==window.__ashesPdeRequest||!playing)return;if(idx>=sim.snapshots.length-1){playing=false;$('pdePlay').textContent='▶ Replay';return;}idx++;draw();},420);
-    $('pdePlay').onclick=()=>{if(!playing&&idx>=sim.snapshots.length-1)idx=0;playing=!playing;$('pdePlay').textContent=playing?'Ⅱ Pause':'▶ Play';};
-    $('pdeStep').oninput=()=>{playing=false;$('pdePlay').textContent='▶ Play';idx=Number($('pdeStep').value);draw();};
-    $('pdeIgn').onchange=e=>{window._ignState.mode=e.target.value;if(e.target.value==='edge')window._ignState.pos=[0.15,0.1];if(e.target.value==='line')window._ignState.pos=[0.15,0.5];const hint=$('pdeIgnHint');if(hint)hint.textContent=e.target.value==='point'?'Spot mode ready — click anywhere inside the thermal sheet.':'Ignition mode changed — recomputing the field.';toast(e.target.value==='point'?'Spot ignition selected. Click the sheet.':'Ignition mode changed.');update2D(S());};
+    pdeAnim=setInterval(()=>{if(requestId!==window.__ashesPdeRequest||!playing)return;if(idx>=sim.snapshots.length-1){playing=false;$('pdePlay').textContent='Replay';return;}idx++;draw();},420);
+    $('pdePlay').onclick=()=>{if(!playing&&idx>=sim.snapshots.length-1)idx=0;playing=!playing;$('pdePlay').textContent=playing?'Pause':'Play';};
+    $('pdeStep').oninput=()=>{playing=false;$('pdePlay').textContent='Play';idx=Number($('pdeStep').value);draw();};
+    $('pdeIgn').onchange=e=>{window._ignState.mode=e.target.value;if(e.target.value==='edge')window._ignState.pos=[0.15,0.1];if(e.target.value==='line')window._ignState.pos=[0.15,0.5];const hint=$('pdeIgnHint');if(hint)hint.textContent=e.target.value==='point'?'Spot mode ready. Click anywhere inside the thermal sheet.':'Ignition mode changed, recomputing the field.';toast(e.target.value==='point'?'Spot ignition selected. Click the sheet.':'Ignition mode changed.');update2D(S());};
     // Use pointer-up with a movement threshold so touch scrolling is not mistaken for an ignition click.
     cvs.style.cursor=ignition.mode==='point'?'crosshair':'default';cvs.style.touchAction='pan-y';cvs.setAttribute('aria-label',ignition.mode==='point'?'Thermal simulation sheet. Click to place a spot ignition.':'Thermal simulation sheet. Choose Spot ignition to place a custom point.');
     cvs.onpointerdown=e=>{cvs.__ashesPointerStart={x:e.clientX,y:e.clientY,pointerId:e.pointerId};};
@@ -2285,7 +2279,7 @@ async function renderWorkbench(tName){
           <div class="kpi"><div class="kpi-k">Saffire Core Error</div><div class="kpi-v">${F(coreP.mp,2)}<small>% MAPE</small></div><div class="kpi-d">R² = ${F(coreP.r2,3)} across${coreP.n} core flights</div></div>
           <div class="kpi"><div class="kpi-k">All-13 Flights Error</div><div class="kpi-v">${F(allP.mp,2)}<small>% MAPE</small></div><div class="kpi-d">Includes rods, low-P &amp; narrow sheets</div></div>
           <div class="kpi"><div class="kpi-k">AI Surrogate Error</div><div class="kpi-v">${F(allA.mp,2)}<small>% MAPE</small></div><div class="kpi-d">41-feature PyTorch deep ensemble</div></div>
-          <div class="kpi"><div class="kpi-k">Fully Nested LOO (3 Seeds)</div><div class="kpi-v">10.4–12.3<small>% MAPE</small></div><div class="kpi-d">All 16 empirical constants refit from scratch per fold (median APE 6.8–11.2%).</div></div>
+          <div class="kpi"><div class="kpi-k">Fully Nested LOO (3 Seeds)</div><div class="kpi-v">10.4-12.3<small>% MAPE</small></div><div class="kpi-d">All 16 empirical constants refit from scratch per fold (median APE 6.8-11.2%).</div></div>
         </div>
         ${plot({x0:0,x1:1.6,y0:0,y1:Math.max(2,...pp,...pa)*1.05,xl:'Actual NASA Spaceflight Measurement (mm/s)',yl:'Model Predicted (mm/s)',ln:[[0,0,1.6,1.6]],pt:[...BEN.map((b,i)=>[b[8],pp[i],'','#38BDF8']),...BEN.map((b,i)=>[b[8],pa[i],'','#FBBF24'])]})}
         ${tbl(['NASA Experiment','Material','Set','Actual (mm/s)','Physics (mm/s)','Error','AI Ensemble'],rows)}`;
@@ -2299,11 +2293,11 @@ async function renderWorkbench(tName){
           `#${idx+1}`,x.material,
           x.is_extinct?'<span class="bdg ok" style="font-size:10px">NO FLAME</span>':'<span class="bdg no" style="font-size:10px">BURNS</span>',
           x.is_extinct?'0.000':F(x.flame_spread_mms,3),
-          `<span class="bdg ${tBadge}" style="font-size:10px">${esc(tx.triage_severity||'—')} (${tx.max_smac_1h_ratio_10m??0}× ${esc(tx.limiting_toxicant||'')})</span>`,
+          `<span class="bdg ${tBadge}" style="font-size:10px">${esc(tx.triage_severity||'-')} (${tx.max_smac_1h_ratio_10m??0}× ${esc(tx.limiting_toxicant||'')})</span>`,
           `${tx.cohb_pct_10m??0.8}% COHb`
         ];
       });
-      box.innerHTML=`<div class="verdict-plain" style="margin-top:0;margin-bottom:14px">💡 <b>Engineering Trade-Off:</b> Fire-resistant plastics like <b>f-PVC</b> and <b>PTFE (Teflon)</b> resist flame spread, but overheating them releases corrosive HCl / HF gas that quickly exceeds NASA safe breathing limits.</div>`
+      box.innerHTML=`<div class="verdict-plain" style="margin-top:0;margin-bottom:14px"><b>Engineering trade-off:</b> Fire-resistant plastics like <b>f-PVC</b> and <b>PTFE (Teflon)</b> resist flame spread, but overheating them releases corrosive HCl / HF gas that quickly exceeds NASA safe breathing limits.</div>`
         +tbl(['Rank','Material','Fire Behavior','Spread (mm/s)','10-Min Cabin Toxicity','10-Min Blood COHb'],rows);
     }else if(tName==='sweep'){
       const gs=Array.from({length:41},(_,i)=>i*.03);
@@ -2314,7 +2308,7 @@ async function renderWorkbench(tName){
         pt:[[Math.min(q.g,1.2),LAST?.flame_spread_mms||0,'Current','#EF4444']]});
     }else if(tName==='sens'){
       const r=await call('sensitivity',{material:q.m,baseline:{g_level:q.g,pressure_kPa:q.P,oxygen_pct:q.X,flow_vel_cms:q.V,thickness_mm:q.T,sample_width_mm:q.W,geometry:q.geom,edge_boundary:q.edge,configuration:q.cfg}});
-      if(!r||!r.length){box.innerHTML='<p class="kpi-d">Flame is currently extinguished—try increasing oxygen or flow to inspect parameter sensitivity.</p>';return}
+      if(!r||!r.length){box.innerHTML='<p class="kpi-d">Flame is currently extinguished. Try increasing oxygen or flow to inspect parameter sensitivity.</p>';return}
       box.innerHTML=bars(r.map(x=>[x.parameter,x.impact,'±'+F(x.delta_pct,1)+'%']));
     }else if(tName==='trans'){
       const h=await call('transient',{material:q.m,duration_s:120,dt:2,g_level:q.g,pressure_kPa:q.P,oxygen_pct:q.X,flow_vel_cms:q.V,thickness_mm:q.T,sample_width_mm:q.W,geometry:q.geom,edge_boundary:q.edge,configuration:q.cfg});
@@ -2530,36 +2524,26 @@ function setScene(idx){
   const sc=SCENES[sceneIdx];
   $('theaterStepLbl').textContent=`SCENE ${sceneIdx+1} OF 5 · 30-SECOND SCIENCE STORY`;$('scenePill').textContent=sc.pill;$('sceneTitle').textContent=sc.title;$('sceneText').textContent=sc.text;$('sceneData').textContent=sc.data;
   [...$('theaterDots').children].forEach((d,i)=>d.classList.toggle('act',i===sceneIdx));
-  const pause=$('storyPauseBtn');if(pause)pause.textContent=storyPaused?'▶ Resume':'Ⅱ Pause';
-}
-function syncStoryAudio(seekSec){
-  const au=$('storyAudio'),mb=$('storyMuteBtn');if(!au)return;
-  if(typeof seekSec==='number'&&!Number.isNaN(seekSec)){try{au.currentTime=Math.max(0,seekSec);}catch(e){}}
-  if(storyPaused){au.pause();}
-  else{au.play().then(()=>{if(mb)mb.textContent=au.muted?'🔇 Unmute':'🔊 Audio On';}).catch(()=>{if(mb)mb.textContent='🔇 Tap for Audio';toast('Click "Tap for Audio" to enable narration');});}
+  const pause=$('storyPauseBtn');if(pause)pause.textContent=storyPaused?'Resume':'Pause';
 }
 function openStoryTheater(){
   const modal=$('storyTheater');if(!modal)return;modal.classList.add('open');modal.setAttribute('aria-hidden','false');
   sceneIdx=0;storyPaused=false;storyRemaining=6000;storyPauseStarted=0;setScene(0);storyStartT=performance.now();
-  syncStoryAudio(0);
   const loop=now=>{if(!modal.classList.contains('open'))return;if(!storyPaused)drawStoryScene(now-storyStartT);const remain=storyPaused?storyRemaining:Math.max(0,storyDeadline-Date.now());const elapsed=sceneIdx*6+(6-remain/1000);const clock=$('storyClock');if(clock){const ss=String(Math.floor(elapsed)).padStart(2,'0');clock.textContent=`00:${ss} / 00:30`;}storyAnimId=requestAnimationFrame(loop);};
   cancelAnimationFrame(storyAnimId);storyAnimId=requestAnimationFrame(loop);startStoryClock();
 }
 function pauseStory(){
   const pause=$('storyPauseBtn');
-  if(!storyPaused){storyRemaining=Math.max(0,storyDeadline-Date.now());storyPaused=true;storyPauseStarted=performance.now();clearTimeout(storyAutoTimer);if($('storyProgress'))$('storyProgress').style.width=(100-storyRemaining/60)+'%';if(pause)pause.textContent='▶ Resume';}
-  else{storyStartT+=performance.now()-storyPauseStarted;storyPauseStarted=0;storyPaused=false;if(pause)pause.textContent='Ⅱ Pause';startStoryClock();}
-  syncStoryAudio();
+  if(!storyPaused){storyRemaining=Math.max(0,storyDeadline-Date.now());storyPaused=true;storyPauseStarted=performance.now();clearTimeout(storyAutoTimer);if($('storyProgress'))$('storyProgress').style.width=(100-storyRemaining/60)+'%';if(pause)pause.textContent='Resume';}
+  else{storyStartT+=performance.now()-storyPauseStarted;storyPauseStarted=0;storyPaused=false;if(pause)pause.textContent='Pause';startStoryClock();}
 }
 function moveStoryScene(delta){
   if(delta>0&&sceneIdx>=SCENES.length-1){closeStoryTheater();return;}
   clearTimeout(storyAutoTimer);storyPaused=false;storyPauseStarted=0;storyRemaining=6000;storyStartT=performance.now();setScene(sceneIdx+delta);startStoryClock();
-  syncStoryAudio(sceneIdx*6);
 }
 function closeStoryTheater(){
   const modal=$('storyTheater');if(!modal)return;modal.classList.remove('open');modal.setAttribute('aria-hidden','true');
   cancelAnimationFrame(storyAnimId);clearTimeout(storyAutoTimer);storyPaused=false;storyPauseStarted=0;
-  const au=$('storyAudio');if(au){au.pause();try{au.currentTime=0;}catch(e){}}
 }
 
 function wire(){
@@ -2600,8 +2584,8 @@ function wire(){
       const j=await call('insight',{result:LAST,material:MB[S().m],query_context:`g=${S().g}, O2=${S().X}, flow=${S().V}`});
       o.innerHTML='';
       const add=(t,c)=>{const d=document.createElement('div');d.style.margin='9px 0';if(t){const l=document.createElement('div');l.style.cssText='font:600 10.5px JetBrains Mono;letter-spacing:.1em;text-transform:uppercase;color:var(--amb);margin-bottom:4px';l.textContent=t;d.appendChild(l)}const b=document.createElement('div');b.style.cssText='line-height:1.65;font-size:13.5px';b.textContent=c;d.appendChild(b);o.appendChild(d)};
-      add('Combustion Regime',j.regime||'—');
-      add('Summary',j.summary||'—');
+      add('Combustion Regime',j.regime||'-');
+      add('Summary',j.summary||'-');
       (j.key_points||[]).forEach(k=>add('',"• "+k));
       if((j.recommendations||[]).length)add('Recommended Actions',j.recommendations.join(' · '));
     }catch(e){o.textContent='Report failed: '+e.message}
@@ -2612,12 +2596,11 @@ function wire(){
   $('prevSceneBtn').onclick=()=>moveStoryScene(-1);
   $('nextSceneBtn').onclick=()=>moveStoryScene(1);
   $('storyPauseBtn').onclick=pauseStory;
-  $('storyMuteBtn').onclick=()=>{const au=$('storyAudio'),mb=$('storyMuteBtn');if(!au)return;if(au.paused&&!storyPaused){au.play().catch(()=>{});au.muted=false;if(mb)mb.textContent='🔊 Audio On';}else{au.muted=!au.muted;if(mb)mb.textContent=au.muted?'🔇 Unmute':'🔊 Audio On';}};
   addEventListener('keydown',e=>{if(e.key==='Escape')closeStoryTheater()});
 }
 
 const dlBtn=$('dlReadmeBtn');
-if(dlBtn)dlBtn.onclick=e=>{e.preventDefault();const md=`# Ashes of Microgravity\n\n- Core In-Sample MAPE: 2.83% (5 runs)\n- Combined In-Sample MAPE: 5.90% (13 runs)\n- Fully Nested LOO MAPE: 10.4-12.3% (16 constants, 3 seeds)\n- Materials: 118 (3 flight-calibrated)\n- Toxicology: NASA JSC 20584 + ISO 13571\n\nTeam: Satyam Sharma (B.Tech CSE) & Shivam Sharma (MBBS)\nLicense: Apache 2.0`;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));a.download='Ashes_of_Microgravity_README.md';a.click();};
+if(dlBtn)dlBtn.onclick=e=>{e.preventDefault();const md=`# Ashes of Microgravity\n\n- Core In-Sample MAPE: 2.83% (5 runs)\n- Combined In-Sample MAPE: 5.90% (13 runs)\n- Fully Nested LOO MAPE: 10.4-12.3% (16 constants, 3 seeds)\n- Materials: 118 (3 flight-calibrated)\n- Toxicology: NASA JSC 20584 + ISO 13571\n\nAuthor: Satyam Sharma (B.Tech CSE)\nLicense: Apache 2.0`;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));a.download='Ashes_of_Microgravity_README.md';a.click();};
 
 async function boot(){
   flameGL($('hg'),()=>0.02);

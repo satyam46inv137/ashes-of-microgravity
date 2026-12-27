@@ -1,49 +1,10 @@
 """
-================================================================================
-PHYSICS-BASED REDUCED-ORDER & QUASI-2D/2D FLAME SPREAD MODEL (Saffire-Calibrated)
-================================================================================
+Reduced-order flame spread model for solid fuels, calibrated on NASA Saffire and BASS-II data.
 
-Scientific Basis & Primary Literature References:
---------------------------------------------------------------------------------
-1. de Ris, J. N. (1969). "Spread of a laminar diffusion flame."
-   Proceedings of the Combustion Institute, 12(1), 241-252.
-   -> Foundational opposed-flow flame spread scaling laws for thermally thin
-      and thermally thick solid fuels.
-
-2. Fernandez-Pello, A. C., & Hirano, T. (1983). "Controlling mechanisms of
-   flame spread." Combustion Science and Technology, 32(1-4), 1-31.
-   -> Convective heat transfer, boundary layer thickness (delta_f ~ x/sqrt(Re)),
-      and Damkohler-number / aerodynamic strain extinction limits.
-
-3. Bhattacharjee, S., Altenkirch, R. A., & Sacksteder, K. (1996). "The effect
-   of ambient pressure on flame spread over thin cellulosic fuels in a
-   quiescent, microgravity environment." Journal of Heat Transfer, 118(1), 181-190.
-   -> Quiescent microgravity radiative quenching and pressure scaling laws.
-
-4. Olson, S. L., Ferkul, P. V., & T'ien, J. S. (1988). "Near-limit flame spread
-   over a thin solid fuel in microgravity." Symposium (International) on
-   Combustion, 22(1), 1213-1222.
-   -> Low-flow microgravity flame spread regime, oxygen-transport-limited
-      extinction (~0.5-1.0 cm/s ventilation threshold), and BASS-II scaling.
-
-5. Jomaas, G., Torero, J. L., Eigenbrod, C., Niehaus, J., Olson, S. L.,
-   Ferkul, P. V., Legros, G., Fernandez-Pello, A. C., Cowlard, A. J.,
-   Rouvreau, S., Smirnov, N., Fujita, O., T'ien, J. S., Ruff, G. A., &
-   Urban, D. L. (2015). "Fire safety in space - beyond flammability testing
-   of small samples." Acta Astronautica, 109, 208-216.
-   -> NASA Saffire I-VI spacecraft fire safety experiments (large-scale
-      microgravity concurrent & opposed flame spread calibration data).
-
-6. Quintiere, J. G. (2006). "Fundamentals of Fire Phenomena." John Wiley & Sons.
-   -> Thermal penetration depth (delta_t = sqrt(alpha * t)), thermal inertia
-      (k * rho * c), heat of gasification (H_g = c_s * dT + L_v), and
-      lateral conductive heat sink / quenching width theory.
-
-7. Williams, F. A. (1976). "Mechanisms of fire spread." Symposium
-   (International) on Combustion, 16(1), 1281-1294.
-   -> Fundamental energy balance at the pyrolysis front:
-      rho_s * V_f * d_h = q_net * L_ph.
-================================================================================
+Based on opposed- and concurrent-flow flame spread theory (de Ris 1969, Fernandez-Pello and
+Hirano 1983, Quintiere 2006), with empirical corrections fitted to flight runs. Also includes a
+transient burn-through model and a 2D thermal-pyrolysis grid solver. The fitted constants are
+listed in ai/constants_provenance.json.
 """
 
 import math
@@ -58,9 +19,7 @@ except ModuleNotFoundError:
         CORE_NASA_NAMES = set()
 
 
-# ==============================================================================
 # PHYSICAL & THERMODYNAMIC CONSTANTS (SI Units)
-# ==============================================================================
 T_AMBIENT_K = 298.15              # Standard cabin/room ambient temperature (25 C) [K]
 PRESSURE_REF_KPA = 101.3          # Standard sea-level atmospheric pressure (1 atm) [kPa]
 X_O2_AIR = 0.21                   # Standard Earth air molar oxygen fraction [-]
@@ -70,9 +29,7 @@ T_FLAME_MAX_K = 1800.0            # Stoichiometric hydrocarbon/cellulose diffusi
                                   # temperature at 1 atm air [K]. Ref: Quintiere (2006), Ch. 4
 STEFAN_BOLTZMANN = 5.670374419e-8 # CODATA 2018 exact Stefan-Boltzmann constant [W/(m^2*K^4)]
 
-# ==============================================================================
 # FLOW & GRAVITY REGIME THRESHOLDS (Empirical / Flight-Validated)
-# ==============================================================================
 MICROGRAVITY_THRESHOLD_G = 0.01   # Threshold below which buoyancy velocity V_buoy << V_forced
 QUIESCENT_FLOW_CMS = 0.5          # Minimum forced ventilation to prevent radiative quench
                                   # in 0g [cm/s]. Ref: Olson et al. (1988), 22nd Symp. Combust.
@@ -81,9 +38,7 @@ FLOW_STRAIN_CRITICAL_THIN_CMS = 30.0  # Thin-fuel strain onset [cm/s] (Olson & F
 BLOWOFF_FLOW_CMS = 50.0           # Aerodynamic blow-off extinction limit at 1 atm [cm/s],
                                   # scales with sqrt(P/P_ref). Ref: Fernandez-Pello (1983)
 
-# ==============================================================================
 # SOLID-PHASE FUEL & GAS TRANSPORT PROPERTIES
-# ==============================================================================
 L_PH_THIN_BASELINE_M = 0.0078     # Baseline opposed-flow preheat length for thermally thin
                                   # fuels [m] (~7.8 mm). Calibrated to Saffire-I/II & BASS-II.
 L_PH_THICK_FACTOR = 0.63          # Conductive preheat length ratio (delta_th / delta_f ~ 0.63)
@@ -96,9 +51,7 @@ NU_AIR_300K = 1.8e-5              # Kinematic viscosity of air at ~300-350 K [m^
 K_AIR_300K = 0.026                # Thermal conductivity of air at 300 K [W/(m*K)]
                                   # Ref: Incropera & DeWitt, Table A.4
 
-# ==============================================================================
 # SAFFIRE FLIGHT-CALIBRATED COEFFICIENTS (See ai/constants_provenance.json)
-# ==============================================================================
 F_CONCURRENT_THIN_MICROG = 0.165  # Concurrent-to-opposed L_ph ratio in 0g for thin fuels
                                   # (Saffire-I/III SIBAL fabric flight data; Jomaas et al., 2015)
 F_CONCURRENT_THICK_MICROG = 0.40  # Concurrent-to-opposed L_ph ratio in 0g for thick fuels
@@ -114,10 +67,8 @@ RAD_LOSS_COEFF_MICROG = 0.28      # Gas-phase radiative loss fraction in 0g (lar
                                   # flame volume increases soot/CO2/H2O radiation).
                                   # Ref: Bhattacharjee et al. (1996), J. Heat Transfer 118
 
-# ------------------------------------------------------------------------------
 # GEOMETRY / PRESSURE / THERMAL-DEPTH CORRECTIONS (EMPIRICAL - see provenance JSON)
 # These are fitted to very few flight points; treat as calibrated, not derived.
-# ------------------------------------------------------------------------------
 ROD_CURVATURE_BASE = 1.42         # Cylindrical-fuel speed-up at delta_f/D -> 0 [-]
 ROD_CURVATURE_SLOPE = 0.35        # Growth with flame-standoff-to-diameter ratio [-]
 ROD_CURVATURE_RATIO_MAX = 1.5     # Cap on delta_f / D [-]
@@ -128,11 +79,9 @@ THERMAL_DEPTH_V_EXP = 0.25
 THIN_THICK_RATIO_LO = 0.85        # tau/delta_th below which fuel is fully thermally thin [-]
 THIN_THICK_RATIO_HI = 1.60        # tau/delta_th above which fuel is fully thermally thick [-]
 
-# ------------------------------------------------------------------------------
 # Formerly hard-coded empirical exponents/coefficients, promoted to named constants so
 # they are visible, documented and can be refit in nested validation (ai/nested_loo.py).
 # Values are unchanged. Which calibration runs exercise each one is noted below.
-# ------------------------------------------------------------------------------
 CONCURRENT_VEL_EXP = 0.55         # Concurrent-flow plume scaling (V_eff/0.20)^n, 0g.
                                   # Exercised by: Saffire-I S1, Saffire-III S1.
 NARROW_SHEET_EDGE_EXP = 0.20      # Free-edge speed-up (200/W)^n on sheets < 200 mm.
@@ -150,12 +99,7 @@ SPHERE_CURVATURE_MULT = 1.85      # Spherical-fuel speed-up multiplier.
 
 
 def _smoothstep(x, edge0, edge1):
-    """
-    C1-continuous cubic Hermite interpolation between 0 and 1 across [edge0, edge1].
-    Formula: S(t) = 3t^2 - 2t^3, where t = clamp((x - edge0)/(edge1 - edge0), 0, 1).
-    Used to avoid unphysical step discontinuities across the thermally thin-to-thick
-    transition regime (Quintiere, 2006, Ch. 7).
-    """
+    """Smooth 0-to-1 step across [edge0, edge1]: 3t^2 - 2t^3."""
     if edge1 <= edge0:
         return 1.0 if x >= edge1 else 0.0
     t = max(0.0, min(1.0, (x - edge0) / (edge1 - edge0)))
@@ -163,24 +107,14 @@ def _smoothstep(x, edge0, edge1):
 
 
 def thermal_blend_weight(tau, alpha_eff, V_eff):
-    """
-    Thin->thick blend weight shared by FireModel and the neural surrogate features
-    (single source of truth). Returns (weight in [0,1], tau/delta_thermal ratio).
-    """
+    """Thin-to-thick blend weight, shared with the surrogate features. Returns (weight, tau/delta_thermal)."""
     delta_thermal = max(THERMAL_DEPTH_COEFF * alpha_eff * max(V_eff, 0.005) ** (-THERMAL_DEPTH_V_EXP), 1e-4)
     ratio = tau / delta_thermal
     return _smoothstep(ratio, THIN_THICK_RATIO_LO, THIN_THICK_RATIO_HI), ratio
 
 
 class FireModel:
-    """
-    Hybrid Scale-Analysis & Reduced-Order 2D Flame Spread Model.
-
-    Combines analytical boundary-layer heat transfer (de Ris, 1969; Fernandez-Pello,
-    1983), Stefan-Boltzmann radiative balance (Bhattacharjee et al., 1996), and
-    Saffire microgravity flight calibration (Jomaas et al., 2015) with a NumPy
-    2D transient thermal-pyrolysis grid solver.
-    """
+    """Reduced-order flame spread model with a 2D grid solver."""
 
     def __init__(self, materials):
         self.materials = materials
@@ -220,14 +154,7 @@ class FireModel:
         return res.get("flame_spread_mms_raw", res.get("flame_spread_mms", 0.0))
 
     def _compute_uncertainty_mms(self, material_name, base_spread, params, applic_score):
-        """
-        First-Order Taylor Series Uncertainty Propagation (ISO GUM / Kline-McClintock method):
-            sigma_total = sqrt( sum_i ( (dV_f / dx_i) * sigma_xi )^2 + sigma_epistemic^2 )
-
-        Reference:
-        - Kline, S. J., & McClintock, F. A. (1953). "Describing uncertainties in
-          single-sample experiments." Mechanical Engineering, 75, 3-8.
-        """
+        """First-order error propagation (Kline-McClintock) plus an epistemic term."""
         if base_spread <= 1e-6:
             return 0.0
 
@@ -296,22 +223,15 @@ class FireModel:
 
         p_ratio = max(pressure_kPa / PRESSURE_REF_KPA, 0.05)
 
-        # ----------------------------------------------------------------------
         # 1. BOUNDARY LAYER & QUASI-2D LATERAL OXYGEN ENTRAINMENT
-        # ----------------------------------------------------------------------
         # Kinematic viscosity scales inversely with pressure (ideal gas density rho ~ P):
         #   nu_g = nu_0 / (P / P_ref)
-        # Blasius laminar boundary-layer thickness:
-        #   delta_f = x_ref / sqrt(Re),  Re = (V * x_ref) / nu_g
-        # Ref: Schlichting, "Boundary-Layer Theory"; Fernandez-Pello & Hirano (1983)
         nu_g = NU_AIR_300K / max(p_ratio, 0.1)
         Re_prelim = max((V_forced * X_REF_M) / nu_g, 0.1)
         delta_f_prelim = X_REF_M / math.sqrt(Re_prelim)
 
         # Quasi-2D Lateral Oxygen Entrainment:
         # On narrow finite-width samples (<200 mm) with free edges, oxygen diffuses laterally
-        # across the side boundary layers (~delta_f / W), enriching effective O2 at the flame sheet.
-        # Ref: Olson et al. (1988) & BASS-II narrow-sample edge-diffusion observations.
         if geom_norm == "plate" and edge_norm == "free" and sample_width_mm < 200.0:
             entrain_boost = 1.0 + LATERAL_O2_ENTRAIN_COEFF * min(delta_f_prelim / max(W, 0.005), 0.6)
         elif geom_norm in ("rod", "cylinder", "sphere"):
@@ -323,25 +243,16 @@ class FireModel:
         X_O2 = min(1.0, X_O2_nom * entrain_boost)
         eff_oxygen_pct = X_O2 * 100.0
 
-        # ----------------------------------------------------------------------
         # 2. EFFECTIVE DIFFUSION FLAME TEMPERATURE (Dissociation & Pressure Law)
-        # ----------------------------------------------------------------------
         # Flame temperature scales sub-linearly with O2 (due to high-T CO2/H2O
         # dissociation, exponent ~0.42) and saturates exponentially with pressure
-        # (reaction-rate / Damkohler completeness factor).
-        # Ref: Law, C. K. (2006), "Combustion Physics", Ch. 6; Quintiere (2006).
         T_eff = T_inf + (T_FLAME_MAX_K - T_inf) * ((X_O2 / X_O2_AIR) ** 0.42) * (
             1.0 - math.exp(-1.2 * (p_ratio ** 0.25))
         )
 
-        # ----------------------------------------------------------------------
         # 3. MIXED CONVECTION EFFECTIVE VELOCITY (Forced + Buoyant Plume)
-        # ----------------------------------------------------------------------
         # Buoyancy-induced velocity scale from Grashof/Froude balance:
         #   V_buoy = sqrt( 2 * g * x_ref * (T_eff - T_inf) / T_inf )
-        # Combined vectorially with forced flow:
-        #   V_eff = sqrt( V_forced^2 + V_buoy^2 )
-        # Ref: Fernandez-Pello & Hirano (1983), CST 32, Eq. (12); Quintiere (2006).
         V_buoy = math.sqrt(2.0 * g * X_REF_M * max(T_eff - T_inf, 10.0) / T_inf) if g > 0.001 else 0.0
         V_eff = math.sqrt(V_forced ** 2 + V_buoy ** 2)
         v_eff_cms = round(V_eff * 100.0, 1)
@@ -349,9 +260,7 @@ class FireModel:
 
         applic = self.applicability(material_name, g_level, oxygen_pct, flow_vel_cms, thickness_mm, pressure_kPa)
 
-        # ----------------------------------------------------------------------
         # 4. FLAMMABILITY & EXTINCTION BOUNDARIES (LOI, Quench, Blow-off)
-        # ----------------------------------------------------------------------
         # Sub-atmospheric pressure increases LOI slightly (~(P_ref/P)^0.12), while
         # microgravity lowers LOI (~0.85x) by removing buoyant convective heat losses.
         # Ref: ASTM D2863 (LOI); Olson et al. (1988), 22nd Symp. Combust., p. 1217.
@@ -385,14 +294,9 @@ class FireModel:
                 applic,
             )
 
-        # ----------------------------------------------------------------------
         # 5. CONVECTIVE & RADIATIVE HEAT TRANSFER BALANCE AT PYROLYSIS FRONT
-        # ----------------------------------------------------------------------
         # Gas thermal conductivity scales with temperature via Chapman-Enskog power law:
         #   k_g(T) = k_air,300K * (T_eff / 300)^0.7
-        # Convective heat flux across flame standoff distance delta_f:
-        #   q_conv = k_g * (T_eff - T_pyro) / delta_f
-        # Ref: de Ris (1969), 12th Symp. Combust., Eq. (14).
         Re_eff = max((V_eff * X_REF_M) / nu_g, 0.1)
         delta_f = X_REF_M / math.sqrt(Re_eff)
         k_g = K_AIR_300K * (T_eff / 300.0) ** 0.7
@@ -410,9 +314,6 @@ class FireModel:
 
         # Soot radiative feedback boost at elevated O2 concentrations (>21%)
         # Ref: Quintiere (2006), Ch. 10 (Radiative heat transfer from luminous flames).
-        # Note: Under sustained burning, luminous flame radiation balances surface re-radiation
-        # (de Ris, 1969; Quintiere, 2006), while q_surf_rad_loss governs radiative quenching
-        # near extinction (Bhattacharjee et al., 1996).
         q_rad_feedback = RAD_FEEDBACK_COEFF * q_conv * max(0.0, (X_O2 - X_O2_AIR) / X_O2_AIR)
         if p_ratio < 1.0:
             # Thicker flame standoff at low pressure raises radiative feedback share
@@ -428,8 +329,6 @@ class FireModel:
 
         # Quasi-2D Lateral Conductive Heat Sink (Quenching Width Physics):
         # For samples clamped in conductive metal holders, lateral heat conduction
-        # drains energy at rate ~ 4 * k_s * tau * dT_pyro / W^2.
-        # Ref: Quintiere (2006), Ch. 7 (Critical quenching thickness/width).
         rho_s, c_s, k_s = mat["rho_s"], mat["c_s"], mat["k_s"]
         dT_pyro = max(mat["T_pyro"] - T_inf, 50.0)
         if geom_norm == "plate" and edge_norm == "clamped":
@@ -443,9 +342,7 @@ class FireModel:
                 applic,
             )
 
-        # ----------------------------------------------------------------------
         # 6. DE RIS / QUINTIERE FLAME SPREAD FORMULAS (THIN & THICK REGIMES)
-        # ----------------------------------------------------------------------
         is_concurrent = config_norm == "concurrent"
 
         # Surface char layer insulation reduces effective conductivity by ~35% in thick
@@ -456,8 +353,6 @@ class FireModel:
 
         # Regime A: Thermally Thin Solid Fuel (de Ris, 1969, Eq. 24; Williams, 1976):
         #   V_f,thin = (q_net * L_ph) / (rho_s * c_s * tau * (T_pyro - T_inf))
-        # In concurrent flow, flame plume elongation scales with forced flow ~(V_eff / 0.20)^0.55
-        # (Jomaas et al., 2015; Olson & Ferkul, 2019, Saffire-I vs Saffire-III S1).
         conc_vel_scale = ((V_eff / 0.20) ** CONCURRENT_VEL_EXP) if (is_concurrent and is_microgravity) else 1.0
         f_conc_thin = (F_CONCURRENT_THIN_MICROG * conc_vel_scale) if is_microgravity else F_CONCURRENT_THIN_BUOYANT
         f_cfg_thin = f_conc_thin if is_concurrent else 1.0
@@ -478,15 +373,11 @@ class FireModel:
 
         # Empirical thermal-depth blending: xi = tau / delta_thermal with
         #   delta_thermal = THERMAL_DEPTH_COEFF * alpha_s * V_eff^-THERMAL_DEPTH_V_EXP
-        # Thin when xi < THIN_THICK_RATIO_LO, thick when xi > THIN_THICK_RATIO_HI
-        # (see thermal_blend_weight and constants_provenance.json; low-confidence fit).
         alpha_s = k_eff / max(rho_s * c_s, 1.0)
         thick_blend, thermal_thickness_ratio = thermal_blend_weight(tau, alpha_s, V_eff)
         V_f_ms = (1.0 - thick_blend) * V_f_thin + thick_blend * V_f_thick
 
-        # ----------------------------------------------------------------------
         # 7. GEOMETRY & NEAR-LIMIT CORRECTIONS
-        # ----------------------------------------------------------------------
         if geom_norm == "plate":
             if edge_norm == "free" and sample_width_mm < 200.0:
                 # Two-sided corner heating at free lateral edges accelerates front speed
@@ -600,15 +491,9 @@ class FireModel:
         return res
 
     def applicability(self, material_name, g_level, oxygen_pct, flow_vel_cms, thickness_mm, pressure_kPa=101.3):
-        """
-        Model Applicability & Domain Validation Envelope (inspired by the NASA-STD-7009A credibility
-        factors; a distance-from-validated-envelope score, not a compliance assessment).
-        Evaluates continuous distance outside the Saffire I-VI flight validation envelope:
-          - Gravity: <= 0.01g (0g flight calibration)
-          - Oxygen: 12% - 30%
-          - Flow velocity: 0.5 - 30 cm/s
-          - Thickness: 0.1 - 15 mm
-          - Pressure: 55 - 105 kPa (Saffire-V 55 kPa exploration atmosphere to 101.3 kPa)
+        """Score how far the inputs are from the flight-validated envelope.
+        This is a distance score, not a compliance check. Envelope: g <= 0.01, O2 12-30%,
+        flow 0.5-30 cm/s, thickness 0.1-15 mm, pressure 55-105 kPa.
         """
         issues, penalty = [], 0.0
 
@@ -698,15 +583,8 @@ class FireModel:
         return sorted(results, key=lambda x: x["impact"], reverse=True)
 
     def transient_simulate(self, material_name, duration_s=120, dt=1.0, **kwargs):
-        """
-        1D Transient Burn-Through Simulation (Conservation of Energy):
-          1. Ignition preheat ramp-up: tau_ign ~ (rho_s * c_s * tau^2) / k_s
-             (Fourier conduction time scale; Carslaw & Jaeger, 1959).
-          2. Solid mass-loss regression rate via Heat of Gasification (H_g):
-             r_dot = q_net / (rho_s * [c_s * (T_pyro - T_inf) + L_v])
-             Ref: Tewarson, A. (2002), SFPE Handbook of Fire Protection Engineering, Ch. 3-4.
-          3. Adaptive time-step refinement (dt <= 0.25 s) when remaining thickness < 1.5 mm
-             to resolve burn-through acceleration cleanly.
+        """1D burn-through simulation: ignition preheat, then mass loss at q_net / (rho * H_g),
+        with finer time steps near burn-through.
         """
         if dt <= 0:
             raise ValueError("dt must be greater than 0")
@@ -772,23 +650,9 @@ class FireModel:
                     nx=120, ny=60, duration_s=60.0, dt=0.25,
                     ignition_mode="line", ignition_pos=(0.15, 0.5),
                     edge_boundary="free", snapshot_interval_s=5.0, **kwargs):
-        """
-        Reduced-Order 2D Transient Thermal-Pyrolysis PDE Solver (NumPy-accelerated).
-
-        Governing 2D Solid-Phase Energy Conservation Equation:
-            rho_s * c_s * tau(x,y) * (dT/dt) = k_s * tau(x,y) * (d^2T/dx^2 + d^2T/dy^2)
-                                               + Q_flame(x,y) - Q_rad,surf(x,y)
-
-        Numerical & Physical Formulation:
-        - Spatial discretization: 2nd-order central finite differences on (nx, ny) Cartesian grid.
-        - Temporal integration: Explicit Euler with automatic Fourier stability sub-stepping
-          (Fo = alpha_s * sub_dt / min(dx^2, dy^2) <= 0.20; Patankar, 1980).
-        - Flame preheat flux kernel: Exponential boundary-layer heat flux decay calibrated to
-          preserve exact energy integral: integral(Q_flame dx) = rho_s * c_s * tau_0 * dT_pyro * V_f,ref
-          (Williams, 1976, 16th Symp. Combust.).
-        - Transverse boundary conditions:
-            * 'free': Zero-flux Neumann (dT/dy = 0) + lateral O2 entrainment edge boost.
-            * 'clamped': Isothermal Dirichlet heat sink (T = T_inf) + edge quenching lag.
+        """2D thermal-pyrolysis solver on an (nx, ny) grid.
+        Explicit Euler with automatic sub-stepping for stability. 'free' edges are zero-flux,
+        'clamped' edges are held at ambient temperature.
         """
         if material_name not in self.materials:
             raise KeyError(f"Material '{material_name}' not in database.")

@@ -5,6 +5,9 @@ pydantic>=2.6,<3.0
 python-dotenv>=1.0
 numpy>=1.26,<3.0
 
+# Neural Surrogate
+torch>=2.2
+
 # RAG
 groq>=0.9
 chromadb>=0.4

@@ -20,11 +20,11 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          # torch is not in requirements.txt (CPU build installed separately, as in the Dockerfile)
+          # install the CPU build of torch first so pip does not pull the large CUDA build
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install -r requirements.txt
 
-      - name: Run test suite (physics, 2D PDE, toxicology, API)
+      - name: Run test suite
         run: python -m pytest -q
 
       # Fast check that no secrets were committed

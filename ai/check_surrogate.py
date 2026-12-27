@@ -47,8 +47,8 @@ print(f"95th pct delta: {np.percentile(deltas, 95)*100:.2f}%")
 print(f"Mismatches (>30%): {mismatches}/{tested}")
 print()
 if mismatches / max(tested, 1) < 0.05:
-    print("✅ RETRAIN NOT NEEDED — surrogate is in sync with fire_model.py")
+    print("RETRAIN NOT NEEDED: surrogate is in sync with fire_model.py")
 elif mismatches / tested < 0.15:
-    print("⚠️  RETRAIN RECOMMENDED — small but noticeable drift")
+    print("RETRAIN RECOMMENDED: small but noticeable drift")
 else:
-    print("❌ RETRAIN REQUIRED — surrogate is significantly stale")
+    print("RETRAIN REQUIRED: surrogate is significantly stale")
