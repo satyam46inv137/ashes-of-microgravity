@@ -125,6 +125,12 @@ STRAIN_EXPONENT_THIN = 0.58       # Thin-fuel strain roll-off exponent above 30 
                                   # NOT exercised by any calibration run (max flow is 25 cm/s).
 SPHERE_CURVATURE_MULT = 1.85      # Spherical-fuel speed-up multiplier.
                                   # NOT exercised by any calibration run (no sphere data).
+BUOYANT_1G_OPPOSED_FACTOR = 0.186 # Buoyant opposed-flow (downward) spread reduction at 1g.
+                                  # The 0g flight calibration sets the preheat length for a buoyant-free
+                                  # flame; at 1g the buoyant plume lifts the flame away from the surface in
+                                  # quiescent downward spread, lowering the heat flux. Fitted separately to
+                                  # 4 published 1g downward PMMA points (NASA/TM-20210011385, Fig. 2.11).
+                                  # The 0g calibration path is unchanged; see ai/constants_provenance.json.
 
 
 def _smoothstep(x, edge0, edge1):
@@ -436,6 +442,19 @@ class FireModel:
         if thin_weight > 0.01 and flow_vel_cms < 5.0:
             boost = (5.0 / max(flow_vel_cms, 0.5)) ** LOW_FLOW_BOOST_EXP
             V_f_ms *= (1.0 + thin_weight * (boost - 1.0))
+
+        # 1g quiescent downward (opposed) buoyancy correction. Applies only when gravity
+        # is present, buoyancy dominates the forced flow, and flow is low (<= 10 cm/s).
+        # The 0g calibration data cannot constrain this branch; it uses one separately
+        # fitted factor (BUOYANT_1G_OPPOSED_FACTOR). Forced-flow opposed runs (e.g. 20 cm/s)
+        # and all 0g / concurrent runs are untouched.
+        if (
+            (not is_microgravity)
+            and config_norm == "opposed"
+            and V_buoy > V_forced
+            and flow_vel_cms <= 10.0
+        ):
+            V_f_ms *= BUOYANT_1G_OPPOSED_FACTOR
 
         # Near-LOI Damkohler slowdown as O2 approaches extinction threshold
         if loi_margin < 0.15:

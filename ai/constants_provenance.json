@@ -286,23 +286,32 @@
       "status": "physical_threshold",
       "reference": "Standard pyrolysis energy balance; verify against Saffire post-extinction data."
     },
+    "BUOYANT_1G_OPPOSED_FACTOR": {
+      "category": "category_2",
+      "value": 0.186,
+      "unit": "fraction",
+      "derivation": "Multiplier on opposed-flow spread when gravity is present, buoyancy dominates the forced flow (V_buoy > V_forced) and flow is low (<= 10 cm/s). At 1g the buoyant plume lifts the flame away from the surface in quiescent downward spread, so the 0g-calibrated preheat length overpredicts. One factor, fitted separately to the 4 published 1g downward PMMA points in ai/external_validation.csv; the 0g flight calibration constants are unchanged.",
+      "confidence": "LOW",
+      "status": "fitted_to_external_1g_data",
+      "reference": "NASA/TM-20210011385 Fig. 2.11 (quiescent 1g downward spread, 100-400 um PMMA); ai/external_validation.py reports in-sample and leave-one-out error."
+    },
     "uncertainty_fixed_pct_in_range": {
       "category": "category_2",
       "value": 0.2,
       "unit": "fraction",
-      "derivation": "Baseline relative epistemic/aleatoric error bound (20%) applied when ALL inputs fall inside the flight-validated envelope. Conservative placeholder pending real-data MAPE calibration.",
+      "derivation": "Legacy heuristic in-range error bound (20%). Superseded by the calibrated uncertainty model in ai/uncertainty_model.json (sigma_log 0.164, 90% conformal band +-23%), fitted to 39 nested leave-one-out residuals across 3 seeds. The model reads uncertainty_model.json, not this constant.",
       "confidence": "MEDIUM",
-      "status": "placeholder_pending_calibration",
-      "reference": "Validation RMSE of Saffire-I through Saffire-IV spread-rate measurements against 1D/2D numerical models (NASA/CR-2020-220491). To be replaced with actual MAPE when holdout data available."
+      "status": "superseded_by_calibrated_uncertainty_model",
+      "reference": "ai/calibrate_uncertainty.py -> ai/uncertainty_model.json (39 nested LOO residuals; Saffire I-V and BASS-II calibration runs)."
     },
     "uncertainty_fixed_pct_out_of_range": {
       "category": "category_2",
       "value": 0.4,
       "unit": "fraction",
-      "derivation": "Elevated relative error bound (40%) applied when ANY input falls outside the flight-validated envelope. Reflects extrapolation uncertainty.",
+      "derivation": "Legacy heuristic out-of-envelope error bound (40%). Superseded: fire_model now widens both the 1-sigma value and the 90% conformal band with an applicability-score factor (1 + 2*(1 - score/100)).",
       "confidence": "HEURISTIC",
-      "status": "placeholder_pending_calibration",
-      "reference": "Engineering judgment for extrapolation; documented as HEURISTIC not calibrated."
+      "status": "superseded_by_calibrated_uncertainty_model",
+      "reference": "backend/fire_model.py _compute_uncertainty_mms and _compute_interval_90_mms; ai/uncertainty_model.json."
     },
     "regression_rate_proxy": {
       "category": "category_2",

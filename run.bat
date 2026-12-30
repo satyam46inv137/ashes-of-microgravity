@@ -6,7 +6,7 @@ echo ============================================
 echo.
 
 if exist .env (
-    for /f "usebackq tokens=1,* delims==" %%a in (".env") do (
+    for /f "usebackq eol=# tokens=1,* delims==" %%a in (".env") do (
         if not "%%a"=="" if not "%%b"=="" set "%%a=%%~b"
     )
 )

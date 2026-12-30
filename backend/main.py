@@ -7,7 +7,9 @@ and the NASA literature Q&A.
 import json
 import logging
 import os
+import sqlite3
 import sys
+import threading
 import time
 from collections import defaultdict, deque
 from contextlib import asynccontextmanager
@@ -263,6 +265,8 @@ app = FastAPI(
 RATE_LIMIT_DISABLED = os.getenv("RATE_LIMIT_DISABLED", "0") == "1"
 RATE_LIMIT_PER_MIN = int(os.getenv("RATE_LIMIT_PER_MIN", "120"))
 RATE_LIMIT_HEAVY_PER_MIN = int(os.getenv("RATE_LIMIT_HEAVY_PER_MIN", "20"))
+RATE_LIMIT_BACKEND = os.getenv("RATE_LIMIT_BACKEND", "memory").strip().lower()
+RATE_LIMIT_SQLITE_PATH = os.getenv("RATE_LIMIT_SQLITE_PATH", "rate_limit.sqlite3")
 TRUST_PROXY_HEADERS = os.getenv("TRUST_PROXY_HEADERS", "0") == "1"
 HEAVY_PATHS = {"/simulate-2d", "/rag", "/transient", "/compare-materials", "/sensitivity"}
 RATE_LIMIT_EXEMPT_PATHS = {"/", "/health"}
@@ -292,7 +296,62 @@ class SlidingWindowLimiter:
         return True, 0
 
 
-_limiter = SlidingWindowLimiter()
+class SQLiteWindowLimiter:
+    """Sliding-window counter stored in SQLite so several uvicorn workers on one
+    machine share the same counters. Uses wall-clock time and a process lock."""
+
+    def __init__(self, path: str = "rate_limit.sqlite3", window_s: float = 60.0):
+        self.path = path
+        self.window_s = window_s
+        self._lock = threading.Lock()
+        self._init_db()
+
+    def _connect(self):
+        conn = sqlite3.connect(self.path, timeout=5.0)
+        conn.execute("PRAGMA journal_mode=WAL")
+        return conn
+
+    def _init_db(self):
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS rate_hits (key TEXT NOT NULL, ts REAL NOT NULL)"
+                )
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_rate_hits ON rate_hits(key, ts)")
+                conn.commit()
+            finally:
+                conn.close()
+
+    def allow(self, key: str, limit: int, now: Optional[float] = None) -> Tuple[bool, int]:
+        now = time.time() if now is None else now
+        cutoff = now - self.window_s
+        with self._lock:
+            conn = self._connect()
+            try:
+                cur = conn.cursor()
+                cur.execute("DELETE FROM rate_hits WHERE ts <= ?", (cutoff,))
+                cur.execute("SELECT COUNT(*), MIN(ts) FROM rate_hits WHERE key = ?", (key,))
+                count, oldest = cur.fetchone()
+                if count >= limit:
+                    retry = max(1, int(self.window_s - (now - (oldest or now))) + 1)
+                    conn.commit()
+                    return False, retry
+                cur.execute("INSERT INTO rate_hits(key, ts) VALUES (?, ?)", (key, now))
+                conn.commit()
+                return True, 0
+            finally:
+                conn.close()
+
+
+def _build_limiter():
+    if RATE_LIMIT_BACKEND == "sqlite":
+        logger.info(f"Rate limiter backend: sqlite ({RATE_LIMIT_SQLITE_PATH})")
+        return SQLiteWindowLimiter(RATE_LIMIT_SQLITE_PATH)
+    return SlidingWindowLimiter()
+
+
+_limiter = _build_limiter()
 
 
 def _client_ip(request: Request) -> str:

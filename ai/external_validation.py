@@ -2,8 +2,10 @@
 
 The main calibration set is 0g flight data only, so 1g, partial gravity and
 extinction-boundary outputs are extrapolations. This script reads a separate
-CSV with published measurements and reports the error per group. It does not
-refit any constant.
+CSV with published measurements and reports the error per group. It never
+refits the 0g calibration constants. The 1g buoyant opposed-flow factor
+(BUOYANT_1G_OPPOSED_FACTOR, fitted to the 1g downward PMMA points in this CSV)
+is also checked with a leave-one-out loop, reported as buoyant_1g_loo.
 
 CSV columns:
     group       free label, e.g. "1g_ground", "partial_g", "extinction"
@@ -20,9 +22,8 @@ CSV columns:
     spread_mms  measured spread rate [mm/s], 0 for a case that extinguishes
     notes       optional
 
-The file ai/external_validation.csv is intentionally empty of numbers until
-someone adds verified published points. Rows with spread_mms <= 0 are scored as
-"did the model predict extinction?".
+Add only verified published points to ai/external_validation.csv. Rows with
+spread_mms <= 0 are scored as "did the model predict extinction?".
 
 Usage:
     python -m ai.external_validation
@@ -39,6 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "backend"))
 
+import backend.fire_model as fire_model  # noqa: E402
 from backend.fire_model import FireModel  # noqa: E402
 from backend.materials import MAT_DICT  # noqa: E402
 
@@ -74,6 +76,71 @@ def load_rows(path):
                 "notes": (r.get("notes") or "").strip(),
             })
     return rows
+
+
+def buoyant_loo(rows):
+    """Leave-one-out check for the single 1g buoyant opposed-flow factor.
+
+    The 0g flight constants are never refitted. For each 1g burning point, the one
+    buoyant factor is fitted on the other points (minimising mean absolute relative
+    error) and then used to predict the held-out point. This shows how much of the
+    1g error the factor removes without fitting every point to itself.
+    """
+    points = [
+        r for r in rows
+        if r["fuel"] in MAT_DICT
+        and r["spread_mms"] > 0
+        and r["g_level"] > fire_model.MICROGRAVITY_THRESHOLD_G
+        and r["config"].lower().strip() == "opposed"
+        and r["flow_cms"] <= 10.0
+    ]
+    if len(points) < 2:
+        return None
+
+    model = FireModel(MAT_DICT)
+    saved = fire_model.BUOYANT_1G_OPPOSED_FACTOR
+    try:
+        fire_model.BUOYANT_1G_OPPOSED_FACTOR = 1.0
+        raw = []
+        for r in points:
+            res = model.predict(
+                r["fuel"], g_level=r["g_level"], pressure_kPa=r["pressure_kPa"],
+                oxygen_pct=r["o2_pct"], flow_vel_cms=r["flow_cms"],
+                thickness_mm=r["thickness_mm"], configuration=r["config"],
+                sample_width_mm=r["sample_width_mm"], geometry=r["geometry"],
+            )
+            pred = 0.0 if res["is_extinct"] else res["flame_spread_mms"]
+            if pred > 0:
+                raw.append((r, pred))
+    finally:
+        fire_model.BUOYANT_1G_OPPOSED_FACTOR = saved
+
+    if len(raw) < 2:
+        return None
+
+    def fit_factor(train):
+        # Weighted median of actual/pred, weights = pred/actual (minimises MAPE).
+        ratios = sorted((r["spread_mms"] / p, p / r["spread_mms"]) for r, p in train)
+        total = sum(w for _, w in ratios)
+        cum = 0.0
+        for value, w in ratios:
+            cum += w
+            if cum >= total / 2.0:
+                return value
+        return ratios[-1][0]
+
+    apes = []
+    for k, (held_r, held_p) in enumerate(raw):
+        train = [rp for j, rp in enumerate(raw) if j != k]
+        factor = fit_factor(train)
+        pred = held_p * factor
+        apes.append(abs(pred - held_r["spread_mms"]) / held_r["spread_mms"] * 100.0)
+
+    return {
+        "n": len(raw),
+        "fitted_factor": round(saved, 4),
+        "loo_mape_pct": round(sum(apes) / len(apes), 2),
+    }
 
 
 def evaluate(path):
@@ -115,7 +182,11 @@ def evaluate(path):
             "mape_pct": round(sum(p["ape_pct"] for p in burning) / len(burning), 2) if burning else None,
             "sources": sorted({p["source"] for p in pts}),
         }
-    return {"n_points": len(rows), "groups": summary, "points": per_point}
+    loo = buoyant_loo(rows)
+    out = {"n_points": len(rows), "groups": summary, "points": per_point}
+    if loo is not None:
+        out["buoyant_1g_loo"] = loo
+    return out
 
 
 def main():
@@ -136,6 +207,12 @@ def main():
     for p in res["points"]:
         pred = "-" if p["pred_mms"] is None else f"{p['pred_mms']:.4f}"
         print(f"  {p['group']:<14} {p['source']:<22} actual={p['spread_mms']:.4f} pred={pred} {p['error']}")
+    if "buoyant_1g_loo" in res:
+        loo = res["buoyant_1g_loo"]
+        print(
+            f"  buoyant 1g factor LOO: n={loo['n']}  factor={loo['fitted_factor']}  "
+            f"LOO MAPE={loo['loo_mape_pct']:.2f}%"
+        )
     if args.json:
         OUT_JSON.write_text(json.dumps(res, indent=2, default=float), encoding="utf-8")
         print(f"written to {OUT_JSON}")

@@ -26,15 +26,17 @@ The 1-sigma value combines sensor tolerance propagation with a model-error term 
 
 ## External validation (1g, partial gravity, extinction)
 
-The 13-run calibration set is 0g flight data only. `ai/external_validation.py` evaluates a separate list of published points in `ai/external_validation.csv` without refitting any constant. `/metadata` reads the results from `ai/external_validation_results.json`.
+The 13-run calibration set is 0g flight data only. `ai/external_validation.py` evaluates a separate list of published points in `ai/external_validation.csv`. It never refits the 0g calibration constants. `/metadata` reads the results from `ai/external_validation_results.json`.
 
 The CSV has 4 points from NASA/TM-20210011385 (Fig. 2.11): quiescent 1g downward spread over 100, 200, 300 and 400 um PMMA at 21% O2 (2.8, 1.6, 1.2, 0.9 mm/s).
 
-| Group | Points | MAPE | Result |
-| :--- | :---: | :---: | :--- |
-| 1g_downward_quiescent | 4 | 389% | Model overpredicts by 2.3x to 5.1x |
+At 1g the buoyant plume lifts the flame away from the surface in quiescent downward spread, so the 0g-calibrated preheat length overpredicted these points by 2.3x to 5.1x (389% MAPE). The model now has one separate 1g buoyant opposed-flow factor (`BUOYANT_1G_OPPOSED_FACTOR = 0.186`, `backend/fire_model.py`), fitted to these 4 points only. It applies only when gravity is present, buoyancy dominates the forced flow and flow is low (<= 10 cm/s). All 0g and forced-flow runs are unchanged.
 
-This is a real gap, not a rounding issue. The model was fitted to 0g flight data, and its 1g branch gives thin PMMA downward spread rates far above the published values. Treat 1g numbers from this tool as order-of-magnitude only. More published 1g, partial-g and extinction points can be added to the CSV, followed by `python -m ai.external_validation`.
+| Group | Points | In-sample MAPE | Leave-one-out MAPE | Result |
+| :--- | :---: | :---: | :---: | :--- |
+| 1g_downward_quiescent | 4 | 16.0% | 22.7% | Residual stays largest on the thickest (400 um) sample |
+
+The leave-one-out value refits the single buoyant factor on 3 points and predicts the 4th. Treat 1g, partial-g and Mars numbers from this tool as coarse: the 0g calibration does not constrain them, and the 1g branch has one fitted coefficient. More published 1g, partial-g and extinction points can be added to the CSV, followed by `python -m ai.external_validation --json`.
 
 ## Calibration and validation
 
@@ -95,7 +97,7 @@ A prebuilt index is tracked in `ai/chroma_db/`, so `ai.ingest` is only needed af
 ### Tests and validation scripts
 
 ```bash
-python -m pytest -q                                      # 339 tests (model, toxicology, materials, RAG helpers, API)
+python -m pytest -q                                      # 343 tests (model, toxicology, materials, RAG helpers, validation, rate limit, API)
 python -m ai.calibrate_constants                         # calibration table
 python -m ai.nested_loo --mode both --workers 4 --seed 0 # nested LOO and LOMO
 python -m ai.calibrate_uncertainty                       # uncertainty fit from nested LOO residuals
@@ -120,7 +122,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the full suite on every push an
 - **Custom materials.** User-supplied properties are enriched in memory for that request only. The 118-material database is not changed. Applicability scoring penalises the material as unvalidated (`custom_material: true`).
 - **Surrogate gating.** The surrogate never replaces physics silently. `/predict` flags it `OUT_OF_DISTRIBUTION (Ignored)` when it differs by more than 30%. `/sweep` falls back to physics when an anchor point is extinct or deviates by more than 30%.
 - **RAG guard.** `/rag` caches repeated questions in memory (64 entries), wraps question and context as untrusted data in the prompt, and keeps a per-IP rate limit. It still spends `GROQ_API_KEY` credits on cache misses.
-- **Rate limit.** The limiter is in-memory and per process. With more than one worker, each worker has its own counters. Use a shared store (for example Redis) before scaling out.
+- **Rate limit.** By default the limiter is in-memory and per process. With more than one worker, each worker has its own counters. Set `RATE_LIMIT_BACKEND=sqlite` (and `RATE_LIMIT_SQLITE_PATH`, default `rate_limit.sqlite3`) to share one sliding-window counter across workers on a single machine, or use a shared store (for example Redis) for multiple machines.
 - **Large binary assets.** `ai/chroma_db/` (about 15 MB) and `ai/models/*.pt` are tracked in git so the RAG fallback and the surrogate work offline. If history size becomes a problem, move them to Git LFS or a release asset.
 - **Optional packages.** RAG packages live in `requirements-rag.txt` so the base install and CI stay light. RAG helper logic is tested in `tests/test_rag.py` without loading chromadb.
 
@@ -141,7 +143,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the full suite on every push an
 | POST | `/rag` | Question answering over the NASA reports (repeat queries are cached) |
 | POST | `/insight` | Rule-based interpretation of a result |
 
-Environment variables: `GROQ_API_KEY` (optional), `ALLOWED_ORIGINS` (default `*`), `RATE_LIMIT_PER_MIN` (120), `RATE_LIMIT_HEAVY_PER_MIN` (20), `TRUST_PROXY_HEADERS` (0), `RATE_LIMIT_DISABLED` (0).
+Environment variables: `GROQ_API_KEY` (optional), `ALLOWED_ORIGINS` (default `*`), `RATE_LIMIT_PER_MIN` (120), `RATE_LIMIT_HEAVY_PER_MIN` (20), `RATE_LIMIT_BACKEND` (`memory` or `sqlite`), `RATE_LIMIT_SQLITE_PATH` (`rate_limit.sqlite3`), `TRUST_PROXY_HEADERS` (0), `RATE_LIMIT_DISABLED` (0).
 
 ## Main equations
 

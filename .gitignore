@@ -38,6 +38,9 @@ Thumbs.db
 # Logs
 *.log
 
+# Local sqlite rate-limit store
+rate_limit.sqlite3*
+
 # Legacy pickle scalers
 ai/models/*.pkl
 
