@@ -7,7 +7,10 @@ transient burn-through model and a 2D thermal-pyrolysis grid solver. The fitted 
 listed in ai/constants_provenance.json.
 """
 
+import json
 import math
+from pathlib import Path
+
 import numpy as np
 
 try:
@@ -28,6 +31,32 @@ X_REF_M = 0.01                    # Characteristic convective length scale (10 m
 T_FLAME_MAX_K = 1800.0            # Stoichiometric hydrocarbon/cellulose diffusion flame
                                   # temperature at 1 atm air [K]. Ref: Quintiere (2006), Ch. 4
 STEFAN_BOLTZMANN = 5.670374419e-8 # CODATA 2018 exact Stefan-Boltzmann constant [W/(m^2*K^4)]
+TWO_D_FLUX_CALIBRATION = 1.30     # Empirical heat-flux factor fitted so the 2D front speed matches the 1D
+                                  # reference for thin fuels (SIBAL, Nomex: ratio 0.93-1.02 after the fit).
+                                  # Slow thick fuels still run lower (PMMA slab about 0.6 of 1D).
+
+UNCERTAINTY_FILE = Path(__file__).resolve().parent.parent / "ai" / "uncertainty_model.json"
+
+
+def _load_uncertainty_calibration():
+    """Read error statistics fitted to the nested LOO residuals (ai/calibrate_uncertainty.py).
+    Falls back to a conservative heuristic when the file is missing."""
+    defaults = {"sigma_log": 0.18, "conformal_90_rel": 0.30, "n_residuals": 0, "source": "fallback heuristic"}
+    try:
+        data = json.loads(UNCERTAINTY_FILE.read_text(encoding="utf-8"))
+        if data.get("sigma_log", 0) > 0 and data.get("conformal_90_rel", 0) > 0:
+            return {
+                "sigma_log": float(data["sigma_log"]),
+                "conformal_90_rel": float(data["conformal_90_rel"]),
+                "n_residuals": int(data.get("n_residuals", 0)),
+                "source": "nested LOO residuals",
+            }
+    except Exception:
+        pass
+    return defaults
+
+
+_UNCERTAINTY = _load_uncertainty_calibration()
 
 # FLOW & GRAVITY REGIME THRESHOLDS (Empirical / Flight-Validated)
 MICROGRAVITY_THRESHOLD_G = 0.01   # Threshold below which buoyancy velocity V_buoy << V_forced
@@ -146,6 +175,8 @@ class FireModel:
             "applicability_score": applic["score"],
             "applicability_level": applic["level"],
             "applicability_issues": applic["issues"],
+            "flame_spread_uncertainty_90_mms": 0.0,
+            "uncertainty_basis": "Extinct result, no spread interval.",
         }
 
     @staticmethod
@@ -181,12 +212,20 @@ class FireModel:
             sigma_x = val * rel_u
             variance_sq += (ds_dx * sigma_x) ** 2
 
-        # Epistemic (model-form) uncertainty increases smoothly when extrapolating outside
-        # the Saffire validation envelope (applicability_score < 100)
-        epistemic_rel = 0.18 + 0.25 * (1.0 - max(0.0, min(100.0, applic_score)) / 100.0)
-        epistemic_sigma = base_spread * epistemic_rel
+        # Model-form uncertainty comes from the nested LOO residuals (ai/uncertainty_model.json).
+        # It is widened smoothly when extrapolating outside the Saffire validation envelope.
+        extrap_factor = 1.0 + 2.0 * (1.0 - max(0.0, min(100.0, applic_score)) / 100.0)
+        epistemic_sigma = base_spread * _UNCERTAINTY["sigma_log"] * extrap_factor
         total_sigma = math.sqrt(variance_sq + epistemic_sigma ** 2)
         return round(total_sigma, 3)
+
+    def _compute_interval_90_mms(self, base_spread, applic_score):
+        """90% conformal band from nested LOO residuals, widened outside the flight envelope.
+        Sensor tolerance is already folded into the calibrated residuals, so it is not added twice."""
+        if base_spread <= 1e-6:
+            return 0.0
+        extrap_factor = 1.0 + 2.0 * (1.0 - max(0.0, min(100.0, applic_score)) / 100.0)
+        return round(base_spread * _UNCERTAINTY["conformal_90_rel"] * extrap_factor, 3)
 
     def _predict_core(self, material_name, g_level=0.0, pressure_kPa=101.3,
                       oxygen_pct=21.0, flow_vel_cms=20.0, thickness_mm=10.0,
@@ -483,11 +522,20 @@ class FireModel:
         res.setdefault("geometry", geometry.lower().strip())
         res.setdefault("edge_boundary", edge_boundary.lower().strip())
         if not res["is_extinct"]:
+            raw = self._raw_spread(res)
             res["flame_spread_uncertainty_mms"] = self._compute_uncertainty_mms(
-                material_name, self._raw_spread(res), params, res["applicability_score"]
+                material_name, raw, params, res["applicability_score"]
+            )
+            res["flame_spread_uncertainty_90_mms"] = self._compute_interval_90_mms(raw, res["applicability_score"])
+            res["uncertainty_basis"] = (
+                f"1-sigma from sensor tolerance plus model error fitted to {_UNCERTAINTY['n_residuals']} "
+                f"nested LOO residuals ({_UNCERTAINTY['source']}); 90% band is the conformal residual "
+                f"quantile. Both are widened when the applicability score is below 100."
             )
         else:
             res["flame_spread_uncertainty_mms"] = 0.0
+            res["flame_spread_uncertainty_90_mms"] = 0.0
+            res["uncertainty_basis"] = "Extinct result, no spread interval."
         return res
 
     def applicability(self, material_name, g_level, oxygen_pct, flow_vel_cms, thickness_mm, pressure_kPa=101.3):
@@ -784,7 +832,7 @@ class FireModel:
                 tau_0 = thickness_mm / 1000.0
                 q_preheat_planar = (rho_s * c_s * tau_0 * dT_pyro * V_f_ref) / max(L_forward, 1e-4)
                 q_surf_avg = 0.4 * emissivity * STEFAN_BOLTZMANN * (max(T_pyro, T_inf) ** 4 - T_inf ** 4)
-                flux_scale = q_preheat_planar + q_surf_avg
+                flux_scale = TWO_D_FLUX_CALIBRATION * (q_preheat_planar + q_surf_avg)
 
                 # Vectorized kernel evaluation: process front cells in chunks of K so the
                 # (K, nx, ny) kernel block stays small. Each chunk computes the exponential
@@ -843,11 +891,18 @@ class FireModel:
 
             t += dt
 
-        if len(front_positions) >= 2 and (front_positions[-1][0] - front_positions[0][0]) > 0:
-            mean_speed = (front_positions[-1][1] - front_positions[0][1]) / (front_positions[-1][0] - front_positions[0][0])
+        if len(front_positions) >= 2:
+            # Least-squares slope over all snapshots. This is steadier than last-first
+            # difference because the front position moves in whole grid cells.
+            t_arr = np.array([p[0] for p in front_positions], dtype=np.float64)
+            x_arr = np.array([p[1] for p in front_positions], dtype=np.float64)
+            t_mean = float(t_arr.mean())
+            denom = float(np.sum((t_arr - t_mean) ** 2))
+            mean_speed = float(np.sum((t_arr - t_mean) * (x_arr - float(x_arr.mean()))) / denom) if denom > 0 else 0.0
         else:
             mean_speed = 0.0
 
+        ref_1d = base_pred["flame_spread_mms"]
         return {
             "material": material_name,
             "status": "COMPLETED",
@@ -855,8 +910,10 @@ class FireModel:
             "dimensions_mm": [length_mm, width_mm],
             "edge_boundary": edge_boundary,
             "ignition_mode": ignition_mode,
-            "reference_1d_spread_mms": base_pred["flame_spread_mms"],
+            "reference_1d_spread_mms": ref_1d,
             "mean_2d_front_speed_mms": round(max(0.0, mean_speed), 3),
+            "two_d_calibration_factor": TWO_D_FLUX_CALIBRATION,
+            "speed_fraction_of_1d": round(max(0.0, mean_speed) / ref_1d, 3) if ref_1d > 0 else 0.0,
             "final_burned_area_pct": snapshots[-1]["burned_area_pct"] if snapshots else 0.0,
             "snapshots": snapshots,
         }

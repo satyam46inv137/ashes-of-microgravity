@@ -27,10 +27,11 @@ def test_smac_limits_positive_and_ordered():
 
 def test_toxicity_monotonic_in_time(pred_fpvc):
     mat = MAT_DICT[MAT_NAME]
+    # Large sample so the fuel does not run out inside this test of time monotonicity
     tox_10 = evaluate_crew_toxicity(pred_fpvc, mat, g_level=0.0, thickness_mm=2.0,
-        sample_width_mm=150.0, exposure_minutes=10.0)
+        sample_width_mm=150.0, exposure_minutes=10.0, sample_length_mm=5000.0)
     tox_60 = evaluate_crew_toxicity(pred_fpvc, mat, g_level=0.0, thickness_mm=2.0,
-        sample_width_mm=150.0, exposure_minutes=60.0)
+        sample_width_mm=150.0, exposure_minutes=60.0, sample_length_mm=5000.0)
     assert tox_60["max_smac_1h_ratio"] >= tox_10["max_smac_1h_ratio"]
     assert tox_60["purser_fed_total"] >= tox_10["purser_fed_total"]
 
@@ -63,10 +64,11 @@ def test_pvc_produces_HCl_but_not_HCN(pred_fpvc):
 
 def test_analytical_cabin_ode_steady_state(pred_fpvc):
     mat = MAT_DICT[MAT_NAME]
+    # 50 m of sample so fuel never runs out during the 600-minute steady-state check
     tox_60 = evaluate_crew_toxicity(pred_fpvc, mat, g_level=0.0, thickness_mm=2.0,
-        sample_width_mm=150.0, exposure_minutes=60.0, cabin_volume_m3=106.0)
+        sample_width_mm=150.0, exposure_minutes=60.0, cabin_volume_m3=106.0, sample_length_mm=50000.0)
     tox_600 = evaluate_crew_toxicity(pred_fpvc, mat, g_level=0.0, thickness_mm=2.0,
-        sample_width_mm=150.0, exposure_minutes=600.0, cabin_volume_m3=106.0)
+        sample_width_mm=150.0, exposure_minutes=600.0, cabin_volume_m3=106.0, sample_length_mm=50000.0)
     ratio = tox_60["gases_ppm"]["CO"]["ppm"] / tox_600["gases_ppm"]["CO"]["ppm"]
     assert 0.80 < ratio < 0.87, f"ODE shape incorrect: 60min/600min ratio = {ratio:.3f} (expected ~0.835)"
 
@@ -83,7 +85,7 @@ def test_cohb_equilibrium_weaver_2009(pred_fpvc):
     mat = MAT_DICT[MAT_NAME]
     tox = evaluate_crew_toxicity(pred_fpvc, mat, g_level=0.0, thickness_mm=2.0,
         sample_width_mm=150.0, exposure_minutes=500.0, cabin_volume_m3=106.0,
-        eclss_active=False, crew_activity="resting")
+        eclss_active=False, crew_activity="resting", sample_length_mm=5000.0)
     co_ppm = tox["gases_ppm"]["CO"]["ppm"]
     cohb_pct = tox["estimated_cohb_pct"]
     expected_cohb = min(75.0, 0.155 * co_ppm + 0.8)

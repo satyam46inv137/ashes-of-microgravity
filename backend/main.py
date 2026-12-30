@@ -40,7 +40,7 @@ for p in (str(BACKEND_DIR), str(PROJECT_ROOT)):
 
 # Required: fail fast if the physics engine or material database is missing
 from fire_model import FireModel
-from materials import ALL_CATEGORIES, CORE_NASA_NAMES, MAT_DICT, MATERIALS_118
+from materials import ALL_CATEGORIES, CORE_NASA_NAMES, MAT_DICT, MATERIALS_118, _enrich_material
 from toxicology import (
     HABITAT_VOLUMES_M3,
     NASA_SMAC_LIMITS_PPM,
@@ -179,6 +179,29 @@ def _load_validation_summary() -> Dict[str, Any]:
         "are weakly constrained. Treat them as fitting parameters, not measurements. "
         "Calibration data is 0g only; 1g/lunar/Mars outputs are extrapolated."
     )
+    # Uncertainty fit used by fire_model (ai/calibrate_uncertainty.py)
+    try:
+        unc_path = PROJECT_ROOT / "ai" / "uncertainty_model.json"
+        if unc_path.exists():
+            summary["uncertainty_model"] = json.loads(unc_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        logger.warning(f"Could not read uncertainty model: {e}")
+
+    # External ground / partial-gravity validation data (not used for calibration)
+    try:
+        from ai.external_validation import evaluate as _evaluate_external, DEFAULT_CSV as _EXT_CSV
+        ext = _evaluate_external(_EXT_CSV)
+        if ext["n_points"] > 0:
+            summary["external_validation"] = {"n_points": ext["n_points"], "groups": ext["groups"]}
+            source_files.append("ai/external_validation.csv")
+        else:
+            summary["external_validation"] = {
+                "n_points": 0,
+                "note": "No external (1g / partial-g / extinction) points added yet. See ai/external_validation.csv.",
+            }
+    except Exception as e:
+        logger.warning(f"External validation check failed: {e}")
+
     summary["source_files"] = source_files
     return summary
 
@@ -327,8 +350,33 @@ ConfigType = Literal["Opposed", "Concurrent"]
 IgnitionModeType = Literal["line", "point", "edge"]
 
 
+class CustomMaterial(BaseModel):
+    """User-supplied material properties. Values are not validated against measurements."""
+    name: str = Field(default="Custom material", min_length=1, max_length=80)
+    category: str = Field(default="Custom / User Defined", min_length=1, max_length=60)
+    rho_s: float = Field(..., gt=1.0, le=25000.0, description="Solid density [kg/m^3]")
+    c_s: float = Field(..., gt=10.0, le=10000.0, description="Specific heat [J/(kg*K)]")
+    k_s: float = Field(..., gt=0.001, le=500.0, description="Thermal conductivity [W/(m*K)]")
+    T_pyro: float = Field(..., gt=250.0, le=2500.0, description="Pyrolysis temperature [K]")
+    L_v_kJkg: float = Field(..., gt=10.0, le=20000.0, description="Heat of vaporisation [kJ/kg]")
+    LOI: float = Field(default=18.0, gt=0.0, le=100.0, description="Limiting oxygen index [vol %]")
+    dH_c: float = Field(default=25.0, gt=0.0, le=100.0, description="Heat of combustion [MJ/kg]")
+    Ea: float = Field(default=150.0, gt=10.0, le=600.0, description="Activation energy [kJ/mol]")
+    ul94: Literal["HB", "V-0", "V-1", "V-2"] = "HB"
+    note: str = Field(default="User-defined material. Properties are user input and not validated.", max_length=300)
+
+
+def _custom_material_dict(name: str, custom: CustomMaterial) -> dict:
+    raw = custom.model_dump()
+    raw["name"] = name
+    mat = _enrich_material(raw)
+    mat["custom_material"] = True
+    return mat
+
+
 class PredictRequest(BaseModel):
     material: str = Field(..., min_length=1, description="Material name from database")
+    custom_material: Optional[CustomMaterial] = Field(default=None, description="Optional user-defined material. Overrides the database material.")
     g_level: float = Field(default=0.0, ge=0.0, le=2.0, description="Gravity level [g0]")
     pressure_kPa: float = Field(default=101.3, gt=1.0, le=300.0, description="Ambient pressure [kPa]")
     oxygen_pct: float = Field(default=21.0, ge=0.0, le=100.0, description="Ambient O2 volume %")
@@ -344,6 +392,7 @@ class PredictRequest(BaseModel):
     eclss_active: bool = Field(default=True, description="Whether spacecraft ECLSS trace contaminant scrubbers are active")
     crew_activity: Literal["resting", "light_work", "emergency"] = Field(default="light_work", description="Crew respiratory workload state")
     mask_don_minute: Optional[float] = Field(default=None, ge=0.0, le=240.0, description="Minute at which crew dons 100% O2 PBA mask (None = unmasked)")
+    sample_length_mm: float = Field(default=150.0, gt=10.0, le=2000.0, description="Sample length along the burn direction (sets the fuel mass that can burn)")
 
 class SurrogateSummary(BaseModel):
     spread_mms: float
@@ -357,8 +406,11 @@ class SurrogateSummary(BaseModel):
 
 class PredictResponse(BaseModel):
     material: str
+    custom_material: bool = False
     flame_spread_mms: float
     flame_spread_uncertainty_mms: float
+    flame_spread_uncertainty_90_mms: float = 0.0
+    uncertainty_basis: Optional[str] = None
     v_eff_cms: float
     flame_temp_K: float
     effective_flame_temp_K: float
@@ -505,6 +557,7 @@ class CompareMaterialsRequest(BaseModel):
     geometry: GeometryType = "plate"
     edge_boundary: EdgeBoundaryType = "free"
     configuration: ConfigType = "Opposed"
+    sample_length_mm: float = Field(default=150.0, gt=10.0, le=2000.0)
 
 
 class MaterialRankItem(BaseModel):
@@ -644,13 +697,21 @@ def get_materials(category: Optional[str] = Query(default=None, description="Opt
     }
 
 
+def _resolve_model_and_material(req):
+    """Pick the database material or, when custom_material is sent, an enriched in-memory copy."""
+    if getattr(req, "custom_material", None) is not None:
+        mat = _custom_material_dict(req.material, req.custom_material)
+        return FireModel({**MAT_DICT, req.material: mat}), mat, True
+    return fire_model, _ensure_material_exists(req.material), False
+
+
 @app.post("/predict", response_model=PredictResponse, tags=["Simulation"], summary="1D / Quasi-2D steady-state flame spread prediction")
 def predict(req: PredictRequest):
     t0 = time.perf_counter()
-    mat = _ensure_material_exists(req.material)
+    model, mat, is_custom = _resolve_model_and_material(req)
 
     try:
-        res = fire_model.predict(
+        res = model.predict(
             req.material,
             g_level=req.g_level,
             pressure_kPa=req.pressure_kPa,
@@ -670,6 +731,7 @@ def predict(req: PredictRequest):
 
     res["prediction_source"] = "physics"
     res["surrogate_agrees_with_physics"] = False
+    res["custom_material"] = is_custom
 
     surrogate = _get_surrogate() if req.use_ai_surrogate else None
     if surrogate and not res["is_extinct"]:
@@ -723,6 +785,7 @@ def predict(req: PredictRequest):
     eclss_active=req.eclss_active,
     crew_activity=req.crew_activity,
     mask_don_minute=req.mask_don_minute,
+    sample_length_mm=req.sample_length_mm,
 )
 
     res["compute_time_ms"] = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -802,6 +865,7 @@ def compare_materials(req: CompareMaterialsRequest):
             pressure_kPa=req.pressure_kPa,
             thickness_mm=req.thickness_mm,
             sample_width_mm=req.sample_width_mm,
+            sample_length_mm=req.sample_length_mm,
             ),
         })
 
@@ -818,6 +882,7 @@ def compare_materials(req: CompareMaterialsRequest):
             "geometry": req.geometry,
             "edge_boundary": req.edge_boundary,
             "configuration": req.configuration,
+            "sample_length_mm": req.sample_length_mm,
         },
         "ranking": comparisons,
     }
@@ -1049,6 +1114,7 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 class ToxicologyRequest(BaseModel):
     material: str = Field(..., min_length=1)
+    custom_material: Optional[CustomMaterial] = None
     g_level: float = Field(default=0.0, ge=0.0, le=2.0)
     pressure_kPa: float = Field(default=101.3, gt=1.0, le=300.0)
     oxygen_pct: float = Field(default=21.0, ge=0.0, le=100.0)
@@ -1063,13 +1129,14 @@ class ToxicologyRequest(BaseModel):
     eclss_active: bool = True
     crew_activity: Literal["resting", "light_work", "emergency"] = "light_work"
     mask_don_minute: Optional[float] = Field(default=None, ge=0.0, le=240.0)
+    sample_length_mm: float = Field(default=150.0, gt=10.0, le=2000.0)
 
 
 @app.post("/toxicology", tags=["Crew Health"], summary="Dynamic cabin toxicology, NASA SMACs & COHb/FED simulation (illustrative)")
 def toxicology_sim(req: ToxicologyRequest):
-    mat = _ensure_material_exists(req.material)
+    model, mat, is_custom = _resolve_model_and_material(req)
     try:
-        pred = fire_model.predict(
+        pred = model.predict(
             req.material,
             g_level=req.g_level,
             pressure_kPa=req.pressure_kPa,
@@ -1105,7 +1172,9 @@ def toxicology_sim(req: ToxicologyRequest):
             eclss_active=req.eclss_active,
             crew_activity=req.crew_activity,
             mask_don_minute=req.mask_don_minute,
+            sample_length_mm=req.sample_length_mm,
         ),
+        "custom_material": is_custom,
         "disclaimer": RESEARCH_DISCLAIMER,
     }
 

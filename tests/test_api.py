@@ -106,6 +106,54 @@ def test_predict_with_surrogate_cross_check(client, monkeypatch):
     assert body["surrogate_agrees_with_physics"] is True
 
 
+def test_predict_reports_calibrated_uncertainty(client):
+    r = client.post("/predict", json=BASE_PREDICT)
+    body = r.json()
+    sigma = body["flame_spread_uncertainty_mms"]
+    band90 = body["flame_spread_uncertainty_90_mms"]
+    assert sigma > 0.0
+    assert band90 > sigma, "90% band should be wider than the 1-sigma value"
+    import math
+    weight = json.loads((ROOT / "ai" / "uncertainty_model.json").read_text(encoding="utf-8"))
+    spill = body["flame_spread_mms"]
+    expected_90 = spill * weight["conformal_90_rel"]
+    assert band90 == pytest.approx(expected_90, rel=0.02)
+    assert "nested LOO residuals" in body["uncertainty_basis"]
+
+
+def test_predict_custom_material(client):
+    custom = {"rho_s": 1200, "c_s": 1400, "k_s": 0.2, "T_pyro": 600, "L_v_kJkg": 1500, "LOI": 18}
+    r = client.post("/predict", json={**BASE_PREDICT, "material": "Custom material", "custom_material": custom})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["custom_material"] is True
+    assert body["applicability_score"] < 100
+    assert body["flame_spread_mms"] > 0
+    txt = " ".join(body["applicability_issues"])
+    assert "extrapolated" in txt.lower()
+
+
+def test_predict_custom_material_needs_required_fields(client):
+    r = client.post("/predict", json={**BASE_PREDICT, "material": "Custom material", "custom_material": {"rho_s": 1200}})
+    assert r.status_code == 422
+
+
+def test_custom_material_does_not_pollute_database(client):
+    custom = {"rho_s": 900, "c_s": 1500, "k_s": 0.1, "T_pyro": 550, "L_v_kJkg": 1200, "LOI": 16}
+    client.post("/predict", json={**BASE_PREDICT, "material": "Custom material", "custom_material": custom})
+    mats = client.get("/materials").json()
+    assert mats["count"] == 118
+    assert all(m["name"] != "Custom material" for m in mats["materials"])
+
+
+def test_predict_sample_length_caps_burned_mass(client):
+    short = client.post("/predict", json={**BASE_PREDICT, "sample_length_mm": 30.0}).json()["toxicology"]
+    long_ = client.post("/predict", json={**BASE_PREDICT, "sample_length_mm": 300.0}).json()["toxicology"]
+    assert short["fuel_mass_initial_g"] < long_["fuel_mass_initial_g"]
+    assert short["fuel_exhausted_minute"] is not None
+    assert short["total_mass_burned_g"] <= short["fuel_mass_initial_g"] * 1.01
+
+
 def test_toxicology_endpoint(client):
     r = client.post("/toxicology", json={
         "material": "Flexible Polyvinyl Chloride (f-PVC)",
@@ -220,6 +268,11 @@ def test_metadata_is_loaded_from_validation_files(client):
     assert vs["nested_loo_range_pct"][0] <= vs["nested_loo_range_pct"][1]
     assert "validation_note" in vs and "source_files" in vs
     assert body["constants_count"] > 0
+    assert "uncertainty_model" in vs
+    assert vs["uncertainty_model"]["n_residuals"] == 39
+    assert vs["uncertainty_model"]["conformal_90_rel"] > vs["uncertainty_model"]["sigma_log"]
+    assert "external_validation" in vs
+    assert vs["external_validation"]["n_points"] >= 0
 
 
 def test_sweep_physics_fallback_without_surrogate(client, monkeypatch):

@@ -67,11 +67,52 @@ def test_fractional_exposure_uses_exact_final_step():
     tox = evaluate_crew_toxicity(
         PRED, MAT_DICT[PVC], g_level=0.0, thickness_mm=2.0,
         sample_width_mm=150.0, exposure_minutes=10.5, cabin_volume_m3=106.0,
+        sample_length_mm=5000.0,
     )
     assert len(tox["timeline"]) == 11
     assert tox["timeline"][-1]["minute"] == pytest.approx(10.5)
-    # Total burned mass must match the requested (fractional) exposure time
+    # With plenty of fuel, total burned mass must match the requested (fractional) exposure time
     assert tox["total_mass_burned_g"] == pytest.approx(tox["mass_burn_rate_gs"] * 10.5 * 60.0, rel=1e-2)
+
+
+def test_burn_stops_when_sample_fuel_runs_out():
+    small = evaluate_crew_toxicity(
+        PRED, MAT_DICT[PVC], g_level=0.0, thickness_mm=2.0, sample_width_mm=150.0,
+        sample_length_mm=20.0, exposure_minutes=30.0, cabin_volume_m3=106.0, eclss_active=False,
+    )
+    big = evaluate_crew_toxicity(
+        PRED, MAT_DICT[PVC], g_level=0.0, thickness_mm=2.0, sample_width_mm=150.0,
+        sample_length_mm=5000.0, exposure_minutes=30.0, cabin_volume_m3=106.0, eclss_active=False,
+    )
+    assert small["fuel_mass_initial_g"] == pytest.approx(big["fuel_mass_initial_g"] * 20.0 / 5000.0)
+    assert small["fuel_exhausted_minute"] is not None
+    assert small["fuel_remaining_g"] == 0.0
+    assert small["total_mass_burned_g"] == pytest.approx(small["fuel_mass_initial_g"], rel=1e-2)
+    assert small["gases_ppm"]["CO"]["ppm"] < big["gases_ppm"]["CO"]["ppm"]
+    # After burnout the burn rate in the timeline drops to zero
+    assert small["timeline"][-1]["burn_rate_gs"] == 0.0
+
+
+def test_cabin_oxygen_depletes_with_burning():
+    tox = evaluate_crew_toxicity(
+        PRED, MAT_DICT[PVC], g_level=0.0, thickness_mm=2.0, sample_width_mm=150.0,
+        sample_length_mm=500.0, exposure_minutes=30.0, cabin_volume_m3=9.3,
+        oxygen_pct=21.0, pressure_kPa=101.3, eclss_active=False,
+    )
+    assert tox["o2_consumed_g"] > 0.0
+    assert tox["cabin_o2_pct"] < 21.0
+    assert tox["timeline"][-1]["o2_pct"] == tox["cabin_o2_pct"]
+    assert tox["timeline"][0]["o2_pct"] <= 21.0
+
+
+def test_oxygen_consumption_follows_thornton_rule():
+    tox = evaluate_crew_toxicity(
+        PRED, MAT_DICT[PVC], g_level=0.0, thickness_mm=2.0, sample_width_mm=150.0,
+        sample_length_mm=5000.0, exposure_minutes=5.0, cabin_volume_m3=106.0, eclss_active=False,
+    )
+    burned = tox["total_mass_burned_g"]
+    expected_o2 = burned * (MAT_DICT[PVC]["dH_c"] / 13.1)
+    assert tox["o2_consumed_g"] == pytest.approx(expected_o2, rel=2e-2)
 
 
 def test_simulate_2d_rejects_bad_configuration(model):
@@ -168,3 +209,23 @@ def test_simulate_2d_grid_convergence(model):
     )
     # Both grids agree on the burned area to within a few percent
     assert abs(finer["final_burned_area_pct"] - fine["final_burned_area_pct"]) < 6.0
+
+
+def test_simulate_2d_matches_1d_reference_for_thin_fuels(model):
+    """After the flux calibration the 2D front speed tracks the 1D reference for thin fuels."""
+    cases = [
+        dict(material=SIBAL, thickness_mm=0.33, flow_vel_cms=20.0, oxygen_pct=21.0),
+        dict(material=SIBAL, thickness_mm=0.33, flow_vel_cms=10.0, oxygen_pct=21.0),
+        dict(material="Nomex 450 (Aramid Fabric)", thickness_mm=0.35, flow_vel_cms=20.0, oxygen_pct=30.0),
+    ]
+    for case in cases:
+        material = case.pop("material")
+        res = model.simulate_2d(
+            material, length_mm=150.0, width_mm=80.0, nx=90, ny=45,
+            duration_s=20.0, dt=0.25, snapshot_interval_s=5.0, ignition_mode="line",
+            edge_boundary="free", g_level=0.0, **case,
+        )
+        assert res["status"] == "COMPLETED"
+        ratio = res["speed_fraction_of_1d"]
+        assert res["reference_1d_spread_mms"] > 0
+        assert 0.85 <= ratio <= 1.12, f"{material}: 2D/1D speed ratio {ratio} outside 0.85-1.12"

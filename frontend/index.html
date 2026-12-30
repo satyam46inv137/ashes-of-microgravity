@@ -1580,6 +1580,11 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
           <label for="toxExp">Burn Duration Before Suppression <b id="toxExpV">15 min</b></label>
           <input type="range" id="toxExp" min="5" max="60" step="1" value="15">
         </div>
+        <div class="sl">
+          <label for="toxLen">Sample Length Along Burn <b id="toxLenV">150 mm</b></label>
+          <input type="range" id="toxLen" min="20" max="1000" step="10" value="150">
+          <div class="kpi-d">Sets the sample fuel mass. The fire stops adding gas when this mass runs out.</div>
+        </div>
         <div>
           <span class="lbl">Crew Activity (Breathing Rate)</span>
           <div class="seg tri" id="toxAct" data-v="light_work">
@@ -1802,6 +1807,82 @@ function exportToxCsv(){
   downloadText('ashes_of_microgravity_toxicology.csv',csv,'text/csv');
   toast('Toxicology timeline downloaded as CSV');
 }
+
+function shareUrl(){
+  const q=S(),tx=toxParams(),p=new URLSearchParams();
+  p.set('m',q.m);p.set('g',q.g);p.set('P',q.P);p.set('X',q.X);p.set('V',q.V);p.set('T',q.T);p.set('W',q.W);
+  p.set('cfg',q.cfg);p.set('geom',q.geom);p.set('edge',q.edge);
+  p.set('hab',tx.cabin_volume_m3);p.set('exp',tx.exposure_minutes);p.set('len',tx.sample_length_mm);
+  p.set('eclss',tx.eclss_active);p.set('act',tx.crew_activity);p.set('mask',tx.mask_don_minute??0);
+  if(q.m===CUSTOM_KEY){['cm_rho','cm_c','cm_k','cm_T','cm_Lv','cm_LOI'].forEach(id=>{if($(id))p.set(id,$(id).value)});}
+  return `${location.origin}${location.pathname}#/fire-lab?${p.toString()}`;
+}
+function copyShareLink(){
+  const url=shareUrl();
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(url).then(()=>toast('Share link copied')).catch(()=>{prompt('Copy this link',url)});
+  }else{prompt('Copy this link',url)}
+}
+function applyQuery(){
+  const qi=location.hash.indexOf('?');if(qi<0)return;
+  const p=new URLSearchParams(location.hash.slice(qi+1));
+  const set=(id,k)=>{if(p.has(k)&&$(id))$(id).value=p.get(k)};
+  set('ms','m');set('g','g');set('P','P');set('X','X');set('V','V');set('T','T');set('W','W');
+  set('toxHab','hab');set('toxExp','exp');set('toxMask','mask');set('toxLen','len');
+  if(p.has('cfg')&&['Opposed','Concurrent'].includes(p.get('cfg')))setSeg('cfg','c',p.get('cfg'));
+  if(p.has('geom')&&['plate','rod','sphere'].includes(p.get('geom')))setSeg('geom','gm',p.get('geom'));
+  if(p.has('edge')&&['free','clamped','insulated'].includes(p.get('edge')))setSeg('edge','ed',p.get('edge'));
+  if(p.has('eclss')&&['true','false'].includes(p.get('eclss')))setSeg('toxEclss','ec',p.get('eclss'));
+  if(p.has('act')&&['resting','light_work','emergency'].includes(p.get('act')))setSeg('toxAct','act',p.get('act'));
+  if($('ms')){p.forEach((v,k)=>{if(k.startsWith('cm_')&&$(k))$(k).value=v});updateCustomVisibility();}
+}
+
+const SCN_KEY='ashes_scenarios_v1';
+function loadScenarios(){try{return JSON.parse(localStorage.getItem(SCN_KEY)||'[]')}catch(_){return[]}}
+function saveScenarioList(list){try{localStorage.setItem(SCN_KEY,JSON.stringify(list.slice(-8)))}catch(_){}}
+function saveScenario(){
+  if(!LAST){toast('Run a prediction first');return}
+  const q=S();
+  const base=(q.m===CUSTOM_KEY?'Custom material':q.m).slice(0,24);
+  const name=prompt('Scenario name',`${base} at ${F(q.g,2)}g`);
+  if(!name)return;
+  const list=loadScenarios();
+  list.push({name:name.slice(0,60),query:shareUrl().split('?')[1]||'',spread:LAST.is_extinct?0:LAST.flame_spread_mms,sev:LAST.toxicology?.triage_severity||'-',ts:Date.now()});
+  saveScenarioList(list);renderScenarios();toast('Scenario saved');
+}
+function renderScenarios(){
+  const box=$('scnBox');if(!box)return;
+  const list=loadScenarios();
+  if(!list.length){box.innerHTML='';return}
+  box.innerHTML=`<div class="kpi-k" style="margin-bottom:4px">Saved scenarios</div>`+list.map((s,i)=>`<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(148,163,184,.15);font-size:12px"><span>${esc(s.name)} · ${esc(s.spread)} mm/s · ${esc(s.sev)}</span><span style="display:flex;gap:6px"><button type="button" class="btn" data-scn-load="${i}" style="padding:5px 9px">Load</button><button type="button" class="btn" data-scn-del="${i}" style="padding:5px 9px">Remove</button></span></div>`).join('');
+}
+
+async function exportReportHtml(){
+  if(!LAST){toast('Run a prediction first');return}
+  let vs={};try{vs=(await call('metadata')).validation_summary||{};}catch(_){}
+  const q=S(),r=LAST,tox=r.toxicology||{},tl=tox.timeline||[],t=toxParams();
+  const rows=(pairs)=>pairs.map(([k,v])=>`<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('');
+  const gasRows=Object.entries(tox.gases_ppm||{}).map(([g,x])=>`<tr><td>${esc(g)}</td><td>${x.ppm} ppm</td><td>${x.nasa_smac_1h_ppm} ppm</td><td>${x.smac_1h_ratio}x</td></tr>`).join('');
+  const tlRows=tl.map(x=>`<tr><td>${x.minute}</td><td>${x.o2_pct??''}</td><td>${x.co_ppm}</td><td>${x.hcn_ppm}</td><td>${x.hcl_ppm}</td><td>${x.hf_ppm}</td><td>${x.cohb_pct}</td><td>${x.fed_total}</td></tr>`).join('');
+  const lev=q.m===CUSTOM_KEY?'Custom material':'Indicator O2 '+q.X+'%, gravity '+q.g+'g, airflow '+q.V+' cm/s';
+  const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Ashes of Microgravity report</title><style>body{font-family:Segoe UI,Arial,sans-serif;color:#1d2b2f;max-width:860px;margin:30px auto;padding:0 20px;line-height:1.5}h1{font-size:24px;margin-bottom:2px}h2{font-size:16px;margin-top:26px;border-bottom:1px solid #ccc;padding-bottom:4px}table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}th,td{border:1px solid #ccc;padding:5px 8px;text-align:left}th{background:#f1f1ea}.muted{color:#5a6b70;font-size:12px}.box{border:1px solid #ccc;border-radius:6px;padding:10px 12px;margin-top:10px}button{padding:8px 14px;margin-top:14px}@media print{button{display:none}}</style></head><body>
+  <h1>Ashes of Microgravity - screening report</h1>
+  <p class="muted">Generated ${esc(new Date().toLocaleString())}. Research and educational screening tool. Not medical advice, not a certified safety assessment, and not a substitute for NASA-STD-6001B testing.</p>
+  <button onclick="window.print()">Print or save as PDF</button>
+  <h2>1. Inputs</h2><table>${rows([['Material',q.m===CUSTOM_KEY?'Custom material':q.m],['Gravity',q.g+' g'],['Cabin pressure',q.P+' kPa'],['Cabin oxygen',q.X+' %'],['Airflow',q.V+' cm/s'],['Thickness',q.T+' mm'],['Sample width',q.W+' mm'],['Sample length',t.sample_length_mm+' mm'],['Flow direction',q.cfg],['Geometry',q.geom],['Edge holding',q.edge]])}</table>
+  <h2>2. Flame spread</h2><table>${rows([['Spread rate',r.is_extinct?'0 (extinguished)':r.flame_spread_mms+' mm/s'],['1-sigma uncertainty',r.flame_spread_uncertainty_mms+' mm/s'],['90% band',(r.flame_spread_uncertainty_90_mms??0)+' mm/s'],['Flame temperature',r.flame_temp_K+' K'],['Net heat flux',r.q_net_kWm2+' kW/m2'],['Thermal regime',r.thermal_regime||'-'],['Status',r.status],['Applicability',r.applicability_score+'/100 ('+r.applicability_level+')']])}</table>
+  <p class="muted">${esc(r.uncertainty_basis||'')}</p>
+  <h2>3. Cabin toxicology (illustrative)</h2><table>${rows([['Cabin volume',tox.cabin_volume_m3+' m3'],['Exposure',tox.exposure_minutes+' min'],['Fuel mass',tox.fuel_mass_initial_g+' g (remaining '+tox.fuel_remaining_g+' g)'],['Fuel burned out at',(tox.fuel_exhausted_minute??'not within exposure')+' min'],['Cabin O2 at end',tox.cabin_o2_pct+' %'],['Mass burn rate',tox.mass_burn_rate_gs+' g/s'],['Peak 1-hr SMAC ratio',tox.max_smac_1h_ratio+' x ('+tox.limiting_toxicant+')'],['Estimated COHb',tox.estimated_cohb_pct+' %'],['FED',tox.purser_fed_total],['Triage band',tox.triage_severity+': '+tox.triage_action],['Gas yield source',tox.yield_basis]])}</table>
+  <p class="muted">${esc(tox.yield_confidence_note||'')} ${esc(tox.triage_basis||'')}</p>
+  <table><tr><th>Gas</th><th>Final ppm</th><th>NASA 1-hr SMAC</th><th>Ratio</th></tr>${gasRows}</table>
+  <h2>4. Exposure timeline</h2><table><tr><th>Min</th><th>O2 %</th><th>CO ppm</th><th>HCN ppm</th><th>HCl ppm</th><th>HF ppm</th><th>COHb %</th><th>FED</th></tr>${tlRows}</table>
+  <h2>5. Model validation (from /metadata)</h2><table>${rows([['Core in-sample MAPE',(vs.core_in_sample_mape_pct??'-')+' % (5 runs)'],['Combined in-sample MAPE',(vs.combined_in_sample_mape_pct??'-')+' % (13 runs, optimistic)'],['Nested leave-one-out',JSON.stringify(vs.nested_loo_mape_pct||{})],['Nested leave-one-mission-out',JSON.stringify(vs.nested_lomo_mape_pct||{})],['Calibration data','13 NASA 0g flight runs; 1g, lunar and Mars outputs are extrapolated'],['External 1g validation points',(vs.external_validation?.n_points??0)]])}</table>
+  <p class="muted">${esc(vs.validation_note||'')}</p>
+  <p class="muted">${esc(r.disclaimer||'')}</p>
+  </body></html>`;
+  downloadText('ashes_of_microgravity_report.html',html,'text/html');
+  toast('Report downloaded. Open it and use Print to save as PDF.');
+}
 function status(ok,msg){const s=$('st');s.className="st app-status "+(ok?"on":"off");$('stt').textContent=ok?"API ONLINE":"API OFFLINE";const e=$('err');if(ok){e.style.display="none"}else{e.style.display="block";e.textContent=msg||("Cannot reach FastAPI backend at "+API_BASE)}}
 
 const S=()=>{
@@ -1811,20 +1892,38 @@ const S=()=>{
   return q;
 };
 
+const CUSTOM_KEY='__custom__';
 const toxParams=()=>({
   cabin_volume_m3: +($('toxHab')?.value||106),
   exposure_minutes: +($('toxExp')?.value||15),
   eclss_active: ($('toxEclss')?.dataset.v||'true')==='true',
   crew_activity: $('toxAct')?.dataset.v||'light_work',
-  mask_don_minute: (+($('toxMask')?.value||0))>0 ? (+$('toxMask').value) : null
+  mask_don_minute: (+($('toxMask')?.value||0))>0 ? (+$('toxMask').value) : null,
+  sample_length_mm: +($('toxLen')?.value||150)
 });
+
+function customMat(){
+  if(!$('ms')||$('ms').value!==CUSTOM_KEY) return null;
+  const n=id=>+($(id)?.value||0);
+  const m={name:'Custom material',rho_s:n('cm_rho'),c_s:n('cm_c'),k_s:n('cm_k'),T_pyro:n('cm_T'),L_v_kJkg:n('cm_Lv'),LOI:n('cm_LOI'),dH_c:25,Ea:150,ul94:'HB'};
+  if(!(m.rho_s>1&&m.c_s>10&&m.k_s>0.001&&m.T_pyro>250&&m.L_v_kJkg>10&&m.LOI>0)) return null;
+  return m;
+}
+function updateCustomVisibility(){
+  const box=$('customBox');if(!box)return;
+  const on=$('ms')&&$('ms').value===CUSTOM_KEY;
+  box.style.display=on?'block':'none';
+  if(on&&$('advPanel'))$('advPanel').classList.add('open');
+}
 
 const body=(q,o={})=>{
   const p={...q,...o};
+  const cm=p.m===CUSTOM_KEY?customMat():null;
   return{
-    material:p.m,g_level:p.g,pressure_kPa:p.P,oxygen_pct:p.X,
+    material:p.m===CUSTOM_KEY?'Custom material':p.m,g_level:p.g,pressure_kPa:p.P,oxygen_pct:p.X,
     flow_vel_cms:p.V,thickness_mm:p.T,configuration:p.cfg||'Opposed',
     sample_width_mm:p.W||410,geometry:p.geom||'plate',edge_boundary:p.edge||'free',
+    ...(cm?{custom_material:cm}:{}),
     ...toxParams()
   };
 };
@@ -1892,6 +1991,15 @@ function buildControls(){
           <button type="button" data-ed="insulated">Insulated</button>
         </div>
       </div>
+      <div id="customBox" style="display:none;margin-top:10px;padding-top:8px;border-top:1px solid rgba(148,163,184,.18)">
+        <span class="lbl">Custom Material Properties (your input, not validated)</span>
+        <div class="sl"><label for="cm_rho">Density <b id="cm_rhov">1200 kg/m³</b></label><input type="range" id="cm_rho" min="10" max="2500" step="10" value="1200"></div>
+        <div class="sl"><label for="cm_c">Specific Heat <b id="cm_cv">1400 J/kgK</b></label><input type="range" id="cm_c" min="200" max="4000" step="50" value="1400"></div>
+        <div class="sl"><label for="cm_k">Conductivity <b id="cm_kv">0.20 W/mK</b></label><input type="range" id="cm_k" min="0.02" max="10" step="0.01" value="0.20"></div>
+        <div class="sl"><label for="cm_T">Pyrolysis Temperature <b id="cm_Tv">600 K</b></label><input type="range" id="cm_T" min="300" max="1200" step="5" value="600"></div>
+        <div class="sl"><label for="cm_Lv">Heat of Vaporisation <b id="cm_Lvv">1500 kJ/kg</b></label><input type="range" id="cm_Lv" min="200" max="5000" step="50" value="1500"></div>
+        <div class="sl"><label for="cm_LOI">Limiting Oxygen Index <b id="cm_LOIv">18 %</b></label><input type="range" id="cm_LOI" min="10" max="60" step="0.5" value="18"></div>
+      </div>
     </div>`;
   fillMat();
   setPre("Saffire-I S2 (Opposed SIBAL)");
@@ -1914,6 +2022,7 @@ function fillMat(){
     });
     html+='</optgroup>';
   });
+  html+='<optgroup label="Custom"><option value="__custom__">Custom material (enter your own properties)</option></optgroup>';
   $('ms').innerHTML=html;
   if([...$('ms').options].some(o2=>o2.value===o))$('ms').value=o;
 }
@@ -1951,6 +2060,10 @@ async function up(){
   const t=++tok,q=S();
   SL.forEach(s=>{const el=$(s[0]+'v');if(el)el.textContent=(s[0]=='g'?F(q.g):+q[s[0]])+' '+s[5]});
   if($('gv'))$('gv').textContent=F(q.g)+' g';
+  const cmv={cm_rhov:'kg/m³',cm_cv:'J/kgK',cm_kv:'W/mK',cm_Tv:'K',cm_Lvv:'kJ/kg',cm_LOIv:'%'};
+  Object.keys(cmv).forEach(id=>{const el=$(id),inp=$(id.replace(/v$/,''));if(el&&inp)el.textContent=inp.value+' '+cmv[id]});
+  if($('toxLenV'))$('toxLenV').textContent=($('toxLen')?.value||150)+' mm';
+  if($('toxExpV'))$('toxExpV').textContent=($('toxExp')?.value||15)+' min';
   try{
     const r=await pr(q);
     if(t!=tok)return;
@@ -1965,16 +2078,16 @@ async function up(){
       <div class="verdict-card ${r.is_extinct?'safe':''}">
         <div class="verdict-top">
           <div>
-            <div class="verdict-sub">${esc(q.m)} · ${esc(q.cfg)} Flow · ${esc(q.geom)} (${esc(q.edge)})</div>
+            <div class="verdict-sub">${esc(q.m===CUSTOM_KEY?'Custom material':q.m)} · ${esc(q.cfg)} Flow · ${esc(q.geom)} (${esc(q.edge)})</div>
             <div class="verdict-num">${r.flame_spread_mms}<small>mm/s spread rate</small></div>
-            <div style="font:500 12px 'JetBrains Mono',monospace;color:var(--mu);margin-top:4px">Uncertainty: ±${r.flame_spread_uncertainty_mms} mm/s (1σ sensor + model margin)</div>
+            <div style="font:500 12px 'JetBrains Mono',monospace;color:var(--mu);margin-top:4px" title="${esc(r.uncertainty_basis||'')}">Uncertainty: ±${r.flame_spread_uncertainty_mms} mm/s (1σ) · 90% band ±${r.flame_spread_uncertainty_90_mms??0} mm/s</div>
           </div>
           <div style="text-align:right;font:500 11.5px 'JetBrains Mono',monospace;color:var(--mu)">
             <div>UL-94 Rating: <b style="color:var(--tx)">${esc(r.ul94)}</b></div>
-            <div>Earth LOI: <b style="color:var(--tx)">${m.LOI??'-'}% O₂</b></div>
+            <div>Earth LOI: <b style="color:var(--tx)">${q.m===CUSTOM_KEY?(customMat()?.LOI??'-'):(m.LOI??'-')}% O₂</b></div>
           </div>
         </div>
-        <div class="verdict-plain">${esc(plainExplanation(q,r))}</div>
+        <div class="verdict-plain">${esc(plainExplanation(q.m===CUSTOM_KEY?{...q,m:'Custom material'}:q,r))}</div>
         <div class="badges">
           <span class="bdg ${r.is_extinct?'ok':'no'}">${r.is_extinct?'EXTINGUISHED':'ACTIVE BURN'}</span>
           ${val?'<span class="bdg va">✓ NASA Flight-Validated Fuel</span>':'<span class="bdg warn">Extrapolated from Lab Data</span>'}
@@ -1983,8 +2096,13 @@ async function up(){
         </div>
         <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
           <button type="button" class="btn" id="dlJson">Export result (JSON)</button>
-          <button type="button" class="btn" id="dlCsv">Export toxicology timeline (CSV)</button>
+          <button type="button" class="btn" id="dlCsv">Export toxicology (CSV)</button>
+          <button type="button" class="btn" id="dlReport">Download report (HTML/PDF)</button>
+          <button type="button" class="btn" id="shareLink">Copy share link</button>
+          <button type="button" class="btn" id="saveScn">Save scenario</button>
         </div>
+        <div id="hintBox" class="kpi-d" style="margin-top:6px"></div>
+        <div id="scnBox" style="margin-top:10px"></div>
       </div>
 
       <div class="kpi-4" style="margin-top:14px">
@@ -2009,6 +2127,11 @@ async function up(){
 
     if($('dlJson'))$('dlJson').onclick=exportResultJson;
     if($('dlCsv'))$('dlCsv').onclick=exportToxCsv;
+    if($('dlReport'))$('dlReport').onclick=exportReportHtml;
+    if($('shareLink'))$('shareLink').onclick=copyShareLink;
+    if($('saveScn'))$('saveScn').onclick=saveScenario;
+    if($('hintBox'))$('hintBox').textContent=(r.custom_material||q.m===CUSTOM_KEY)?'Custom material: these values are your own input. The model treats the material as unvalidated and lowers its applicability score.':'';
+    renderScenarios();
     if(tox) renderToxicology(tox);
     if($('gq'))[...$('gq').children].forEach(b=>b.classList.toggle('on',+b.dataset.g==q.g));
 
@@ -2072,6 +2195,7 @@ function renderToxicology(tox){
         <div class="kpi-d" style="margin-top:4px"><b>Primary Risk:</b> ${esc(tox.primary_syndrome)}</div>
         <div class="kpi-d" style="margin-top:4px"><b>Gas yield source:</b> ${tox.yield_basis==='sfpe_handbook_entry'?'SFPE Handbook entry':'Chemical-class default (not measured for this material)'}</div>
         <div class="kpi-d" style="margin-top:2px">${esc(tox.yield_confidence_note||'')}</div>
+        <div class="kpi-d" style="margin-top:2px"><b>Sample fuel:</b> ${tox.fuel_mass_initial_g??'-'} g · ${tox.fuel_exhausted_minute?('burned out at '+tox.fuel_exhausted_minute+' min'):('remaining at end '+tox.fuel_remaining_g+' g')} · <b>Cabin O2:</b> ${tox.cabin_o2_pct??'-'}%</div>
       </div>
       <div style="text-align:right;font:600 12px 'JetBrains Mono',monospace;color:var(--tx-soft)">
         <div>0g CO/Soot Multiplier: <b style="color:var(--amb)">${tox.incomplete_combustion_multiplier}×</b></div>
@@ -2126,10 +2250,11 @@ async function refreshToxicologyOnly(){
   const mv=+$('toxMask').value;
   $('toxMaskV').textContent=mv>0?`Minute ${mv}`:'No Mask';
   try{
+    const cm=q.m===CUSTOM_KEY?customMat():null;
     const res=await call('toxicology',{
-      material:q.m,g_level:q.g,pressure_kPa:q.P,oxygen_pct:q.X,flow_vel_cms:q.V,
+      material:q.m===CUSTOM_KEY?'Custom material':q.m,g_level:q.g,pressure_kPa:q.P,oxygen_pct:q.X,flow_vel_cms:q.V,
       thickness_mm:q.T,sample_width_mm:q.W,geometry:q.geom,edge_boundary:q.edge,
-      configuration:q.cfg,...toxParams()
+      configuration:q.cfg,...(cm?{custom_material:cm}:{}),...toxParams()
     });
     if(res&&res.toxicology) renderToxicology(res.toxicology);
   }catch(e){}
@@ -2586,7 +2711,12 @@ function closeStoryTheater(){
 function wire(){
   const side=$('side');
   side.oninput=()=>{clearTimeout(deb);deb=setTimeout(up,200)};
-  side.onchange=e=>{if(e.target.id==='ms')up()};
+  side.onchange=e=>{if(e.target.id==='ms'){updateCustomVisibility();up()}};
+  $('pred').addEventListener('click',e=>{
+    const l=e.target.closest('[data-scn-load]'),d=e.target.closest('[data-scn-del]');
+    if(l){const s=loadScenarios()[+l.dataset.scnLoad];if(s&&s.query){location.hash='#/fire-lab?'+s.query;applyQuery();up();toast('Scenario loaded');}}
+    if(d){const list=loadScenarios();list.splice(+d.dataset.scnDel,1);saveScenarioList(list);renderScenarios();}
+  });
   $('gq').onclick=e=>{const g=e.target.dataset.g;if(g!=null){$('g').value=g;up()}};
   $('advBtn').onclick=()=>{$('advPanel').classList.toggle('open');$('advBtn').classList.toggle('active')};
   $('cfg').onclick=e=>{if(e.target.dataset.c){setSeg('cfg','c',e.target.dataset.c);up()}};
@@ -2597,6 +2727,7 @@ function wire(){
 
   $('toxHab').onchange=refreshToxicologyOnly;
   $('toxExp').oninput=refreshToxicologyOnly;
+  $('toxLen').oninput=refreshToxicologyOnly;
   $('toxMask').oninput=refreshToxicologyOnly;
   $('toxAct').onclick=e=>{if(e.target.dataset.act){setSeg('toxAct','act',e.target.dataset.act);refreshToxicologyOnly()}};
   $('toxEclss').onclick=e=>{if(e.target.dataset.ec){setSeg('toxEclss','ec',e.target.dataset.ec);refreshToxicologyOnly()}};
@@ -2657,6 +2788,7 @@ async function boot(){
     status(true);
     buildControls();
     wire();
+    applyQuery();
     up();
     renderWorkbench('parity');
     appBooted=true;

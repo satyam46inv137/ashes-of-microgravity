@@ -1,0 +1,14 @@
+{
+  "method": "nested leave-one-out residuals across 3 seeds",
+  "sigma_log": 0.1639,
+  "conformal_level": 0.9,
+  "conformal_90_rel": 0.2296,
+  "n_residuals": 39,
+  "empirical_coverage_at_90": 0.923,
+  "source_files": [
+    "nested_s0.json",
+    "nested_s100.json",
+    "nested_s200.json"
+  ],
+  "note": "These numbers come from the 13 calibration runs only. They describe the out-of-sample error inside the 0g flight envelope. Outside that envelope (1g, lunar, Mars, other materials) fire_model widens the band with the applicability penalty. With 13 runs the quantile is coarse."
+}

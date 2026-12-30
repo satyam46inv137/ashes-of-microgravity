@@ -256,6 +256,7 @@ def evaluate_crew_toxicity(
     eclss_active: bool = True,
     crew_activity: str = "light_work",
     mask_don_minute: Optional[float] = None,
+    sample_length_mm: float = 150.0,
 ) -> Dict[str, Any]:
     """Step the cabin gas balance once per minute and track FED and COHb.
     Cabin: dC/dt = m_dot * y / V - lambda_eclss * C. An oxygen mask lowers COHb after mask_don_minute.
@@ -279,17 +280,33 @@ def evaluate_crew_toxicity(
     # Ideal gas molar volume [L/mol] at cabin T=298.15 K, P=pressure_kPa
     v_molar_L = (8.3145 * 298.15) / max(pressure_kPa, 10.0)
 
-    # Precompute generation rate [ppm/min] for each species
-    gen_ppm_min: Dict[str, float] = {}
+    # Generation rates per unit burn rate [ppm/min per g/s]. Keeping them per g/s lets the
+    # loop slow down or stop when the sample fuel runs out.
+    gen_ppm_per_gs: Dict[str, float] = {}
     for gas, base_yield in profile["yields_gg"].items():
         eff_yield = base_yield * (incomplete_comb_factor if gas in ("CO", "HCN") else 1.0)
-        mg_per_min = mass_burn_rate_gs * 60.0 * eff_yield * 1000.0
-        mg_m3_per_min = mg_per_min / max(cabin_volume_m3, 1.0)
-        gen_ppm_min[gas] = mg_m3_per_min * (v_molar_L / GAS_MOLAR_MASS[gas])
-
-    soot_gen_mg_m3_min = (
-        mass_burn_rate_gs * 60.0 * profile["soot_yield_gg"] * incomplete_comb_factor * 1000.0
+        gen_ppm_per_gs[gas] = (60.0 * eff_yield * 1000.0 / max(cabin_volume_m3, 1.0)) * (
+            v_molar_L / GAS_MOLAR_MASS[gas]
+        )
+    soot_mg_m3_per_gs = (
+        60.0 * profile["soot_yield_gg"] * incomplete_comb_factor * 1000.0
     ) / max(cabin_volume_m3, 1.0)
+
+    # Fuel inventory. A sample can only release as much gas as its own mass allows.
+    rho_s = float(material.get("rho_s", 1200.0))
+    dH_c_mj_kg = float(material.get("dH_c", 20.0))
+    fuel_mass_initial_g = max(
+        rho_s * (thickness_mm / 1000.0) * (sample_width_mm / 1000.0) * (max(sample_length_mm, 1.0) / 1000.0) * 1000.0,
+        1e-6,
+    )
+    fuel_remaining_g = fuel_mass_initial_g
+    fuel_exhausted_minute: Optional[float] = None
+
+    # Cabin oxygen inventory. O2 consumed follows Thornton's rule (about 13.1 kJ per g O2).
+    cabin_moles_total = max((pressure_kPa * 1000.0 * max(cabin_volume_m3, 1.0)) / (8.3145 * 298.15), 1.0)
+    o2_moles = cabin_moles_total * (oxygen_pct / 100.0)
+    o2_consumed_g = 0.0
+    o2_pct_now = oxygen_pct
 
     # Integrate ODE over exposure_minutes with a 1-minute step and an exact final partial step.
     n_steps = max(1, int(math.ceil(exposure_minutes)))
@@ -312,14 +329,29 @@ def evaluate_crew_toxicity(
             break
         elapsed_min += dt_min
 
+        # Actual burn rate for this step: capped by the remaining fuel mass.
+        rate_gs = 0.0
+        if fuel_remaining_g > 1e-9:
+            rate_gs = min(mass_burn_rate_gs, fuel_remaining_g / (dt_min * 60.0))
+            fuel_remaining_g = max(0.0, fuel_remaining_g - rate_gs * dt_min * 60.0)
+            if fuel_remaining_g <= 1e-9 and fuel_exhausted_minute is None:
+                fuel_exhausted_minute = round(elapsed_min, 2)
+
+        # O2 consumed by combustion during this step.
+        if rate_gs > 0.0 and o2_moles > 0.0:
+            m_o2_step_g = rate_gs * 60.0 * dt_min * (dH_c_mj_kg / 13.1)
+            o2_consumed_g += m_o2_step_g
+            o2_moles = max(0.0, o2_moles - m_o2_step_g / 32.0)
+        o2_pct_now = o2_moles / cabin_moles_total * 100.0
+
         # Update cabin concentrations via exact exponential step over dt_min
         decay = math.exp(-lambda_eclss_min * dt_min)
         for gas in GAS_MOLAR_MASS:
             baseline = 4000.0 if gas == "CO2" else 0.0
-            c_eq = baseline + (gen_ppm_min[gas] / max(lambda_eclss_min, 1e-6))
+            c_eq = baseline + (gen_ppm_per_gs[gas] * rate_gs / max(lambda_eclss_min, 1e-6))
             conc_ppm[gas] = c_eq + (conc_ppm[gas] - c_eq) * decay
 
-        soot_eq = soot_gen_mg_m3_min / max(lambda_eclss_min, 1e-6)
+        soot_eq = (soot_mg_m3_per_gs * rate_gs) / max(lambda_eclss_min, 1e-6)
         soot_mg_m3 = soot_eq + (soot_mg_m3 - soot_eq) * decay
 
         # Check first breach of any 1-hour NASA SMAC limit
@@ -367,6 +399,9 @@ def evaluate_crew_toxicity(
 
         timeline.append({
             "minute": round(elapsed_min, 2),
+            "burn_rate_gs": round(rate_gs, 4),
+            "fuel_remaining_g": round(fuel_remaining_g, 3),
+            "o2_pct": round(o2_pct_now, 3),
             "co_ppm": round(conc_ppm["CO"], 2),
             "hcn_ppm": round(conc_ppm["HCN"], 3),
             "hcl_ppm": round(conc_ppm["HCl"], 2),
@@ -399,7 +434,6 @@ def evaluate_crew_toxicity(
 
     final_fed = timeline[-1]["fed_total"]
     final_cohb = timeline[-1]["cohb_pct"]
-    total_mass_burned_g = mass_burn_rate_gs * (exposure_minutes * 60.0)
 
     # Illustrative screening classification. These labels are NOT a medical assessment
     # and NOT a fire-response procedure. They only map the model outputs to a coarse band.
@@ -445,6 +479,12 @@ def evaluate_crew_toxicity(
             "Delayed Pulmonary Edema Watch: Corrosive acid halides (HCl/HF) can cause delayed alveolar "
             "capillary leak hours after exposure; medical staff should watch for delayed symptoms."
         )
+    if o2_pct_now < 16.0:
+        clinical_pearls.append(
+            f"Oxygen Depletion: The model estimates cabin O2 fell from {oxygen_pct:.1f}% to {o2_pct_now:.1f}%. "
+            "Below about 16% O2, impaired coordination and hypoxia add to the toxic gas hazard even when "
+            "SMAC limits are not crossed."
+        )
 
     sfpe_calibrated = material.get("name") in SFPE_MATERIAL_YIELDS
     if sfpe_calibrated:
@@ -470,9 +510,15 @@ def evaluate_crew_toxicity(
         "eclss_active": eclss_active,
         "crew_activity": activity_norm,
         "mask_don_minute": mask_don_minute,
+        "sample_length_mm": sample_length_mm,
+        "fuel_mass_initial_g": round(fuel_mass_initial_g, 2),
+        "fuel_remaining_g": round(fuel_remaining_g, 3),
+        "fuel_exhausted_minute": fuel_exhausted_minute,
+        "cabin_o2_pct": round(o2_pct_now, 3),
+        "o2_consumed_g": round(o2_consumed_g, 2),
         "mass_burn_rate_gs": round(mass_burn_rate_gs, 4),
         "smolder_floor_assumed_gs": 0.012 if (bool(pred_result.get("is_extinct", False)) or float(pred_result.get("flame_spread_mms", 0.0)) <= 1e-6) else 0.0,
-        "total_mass_burned_g": round(total_mass_burned_g, 2),
+        "total_mass_burned_g": round(fuel_mass_initial_g - fuel_remaining_g, 2),
         "incomplete_combustion_multiplier": incomplete_comb_factor,
         "gases_ppm": gases_report,
         "suspended_soot_mg_m3": round(soot_mg_m3, 2),
@@ -498,6 +544,7 @@ def compute_toxic_hazard_summary(
     pressure_kPa: float = 101.3,
     thickness_mm: float = 1.0,
     sample_width_mm: float = 410.0,
+    sample_length_mm: float = 150.0,
 ) -> Dict[str, Any]:
     """Fast 10-minute ISS cabin toxicity summary for /compare-materials ranking."""
     tox = evaluate_crew_toxicity(
@@ -507,6 +554,7 @@ def compute_toxic_hazard_summary(
         pressure_kPa=pressure_kPa,
         thickness_mm=thickness_mm,
         sample_width_mm=sample_width_mm,
+        sample_length_mm=sample_length_mm,
         exposure_minutes=10.0,
         cabin_volume_m3=106.0,
         eclss_active=True,
@@ -518,4 +566,6 @@ def compute_toxic_hazard_summary(
         "cohb_pct_10m": tox["estimated_cohb_pct"],
         "triage_severity": tox["triage_severity"],
         "primary_syndrome": tox["primary_syndrome"],
+        "fuel_exhausted_minute": tox["fuel_exhausted_minute"],
+        "cabin_o2_pct_10m": tox["cabin_o2_pct"],
     }
