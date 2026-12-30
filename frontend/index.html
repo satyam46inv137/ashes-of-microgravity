@@ -1709,7 +1709,7 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
     <div class="source-register-grid">
       <div><b>Combustion Theory &amp; Flight Data</b><p>de Ris (1969), Quintiere (2006), Olson &amp; Ferkul (2019) Saffire-I/III, Ruff et al. (2021) Saffire-V, Urban et al. (ICES-2021-125) Saffire-IV, and Ferkul et al. BASS-II.</p></div>
       <div><b>Toxicology &amp; Clinical Kinetics</b><p>NASA JSC 20584 Spacecraft Maximum Allowable Concentrations (SMACs), ISO 13571 Purser FED, Tewarson SFPE Handbook yields, and Coburn-Forster-Kane (CFK) COHb kinetics.</p></div>
-      <div><b>Uncertainty &amp; Credibility</b><p>Kline &amp; McClintock (1953) first-order Taylor sensor tolerance propagation combined with heuristic applicability scoring inspired by NASA-STD-7009A.</p></div>
+      <div><b>Uncertainty &amp; Credibility</b><p>Kline &amp; McClintock (1953) first-order Taylor sensor tolerance propagation, plus a model-error term fitted to 39 nested leave-one-out residuals and a 90% conformal band. Applicability scoring is inspired by NASA-STD-7009A. External check: NASA/TM-20210011385 (Fig. 2.11) 1g PMMA points.</p></div>
     </div>
   </section>
   <div class="research-footer-note research-team-block">
@@ -1876,7 +1876,7 @@ async function exportReportHtml(){
   <p class="muted">${esc(tox.yield_confidence_note||'')} ${esc(tox.triage_basis||'')}</p>
   <table><tr><th>Gas</th><th>Final ppm</th><th>NASA 1-hr SMAC</th><th>Ratio</th></tr>${gasRows}</table>
   <h2>4. Exposure timeline</h2><table><tr><th>Min</th><th>O2 %</th><th>CO ppm</th><th>HCN ppm</th><th>HCl ppm</th><th>HF ppm</th><th>COHb %</th><th>FED</th></tr>${tlRows}</table>
-  <h2>5. Model validation (from /metadata)</h2><table>${rows([['Core in-sample MAPE',(vs.core_in_sample_mape_pct??'-')+' % (5 runs)'],['Combined in-sample MAPE',(vs.combined_in_sample_mape_pct??'-')+' % (13 runs, optimistic)'],['Nested leave-one-out',JSON.stringify(vs.nested_loo_mape_pct||{})],['Nested leave-one-mission-out',JSON.stringify(vs.nested_lomo_mape_pct||{})],['Calibration data','13 NASA 0g flight runs; 1g, lunar and Mars outputs are extrapolated'],['External 1g validation points',(vs.external_validation?.n_points??0)]])}</table>
+  <h2>5. Model validation (from /metadata)</h2><table>${rows([['Core in-sample MAPE',(vs.core_in_sample_mape_pct??'-')+' % (5 runs)'],['Combined in-sample MAPE',(vs.combined_in_sample_mape_pct??'-')+' % (13 runs, optimistic)'],['Nested leave-one-out',JSON.stringify(vs.nested_loo_mape_pct||{})],['Nested leave-one-mission-out',JSON.stringify(vs.nested_lomo_mape_pct||{})],['Calibration data','13 NASA 0g flight runs; 1g, lunar and Mars outputs are extrapolated'],['External 1g validation points',(vs.external_validation?.n_points??0)],['External 1g validation error',(vs.external_validation?.groups?.['1g_downward_quiescent']?vs.external_validation.n_points+' published PMMA points, MAPE '+vs.external_validation.groups['1g_downward_quiescent'].mape_pct+'% (model overpredicts)':'none yet')]])}</table>
   <p class="muted">${esc(vs.validation_note||'')}</p>
   <p class="muted">${esc(r.disclaimer||'')}</p>
   </body></html>`;
@@ -2130,7 +2130,10 @@ async function up(){
     if($('dlReport'))$('dlReport').onclick=exportReportHtml;
     if($('shareLink'))$('shareLink').onclick=copyShareLink;
     if($('saveScn'))$('saveScn').onclick=saveScenario;
-    if($('hintBox'))$('hintBox').textContent=(r.custom_material||q.m===CUSTOM_KEY)?'Custom material: these values are your own input. The model treats the material as unvalidated and lowers its applicability score.':'';
+    const hints=[];
+    if(r.custom_material||q.m===CUSTOM_KEY)hints.push('Custom material: these values are your own input. The model treats the material as unvalidated and lowers its applicability score.');
+    if(q.g>0.05)hints.push('Extrapolated gravity: calibration data is 0g only. On 4 published 1g PMMA points the model overpredicts spread by 2.3x to 5.1x. Treat results above 0g as order-of-magnitude only.');
+    if($('hintBox'))$('hintBox').textContent=hints.join(' ');
     renderScenarios();
     if(tox) renderToxicology(tox);
     if($('gq'))[...$('gq').children].forEach(b=>b.classList.toggle('on',+b.dataset.g==q.g));
@@ -2431,6 +2434,8 @@ async function renderWorkbench(tName){
       if(parBtn)parBtn.textContent=`NASA Flight Parity (${F(combIn,2)}% In-Sample · ${F(looR[0],1)}% Nested LOO)`;
       const methodNote=document.querySelector('.validation-method-note span');
       if(methodNote)methodNote.textContent=`Recomputed live from ai/calibration_data_1d.csv and the saved nested runs: core in-sample MAPE is ${F(coreIn,2)}% (5 runs) and the 13-run combined in-sample MAPE is ${F(combIn,2)}% (optimistic by construction). Nested leave-one-out (all fitted constants refit per fold, 3 seeds) gives ${F(looR[0],1)}-${F(looR[1],1)}%; nested leave-one-mission-out gives ${F(lomoR[0],1)}-${F(lomoR[1],1)}% and is unstable when BASS-II is held out. Calibration data is 0g only, so 1g, lunar and Mars outputs are extrapolated.`;
+      const extV=vs.external_validation||{}; const extG=extV.groups&&extV.groups['1g_downward_quiescent'];
+      if(methodNote&&extG)methodNote.textContent+=` External check on ${extV.n_points} published 1g PMMA points (NASA/TM-20210011385) gives ${F(extG.mape_pct,1)}% MAPE: the model overpredicts by 2.3x to 5.1x.`;
       const rows=BEN.map((b,i)=>{
         const tier=b[9]==='core'?'<span class="bdg ok" style="font-size:10px">Core</span>':'<span class="bdg warn" style="font-size:10px">Extended</span>';
         const err=((pp[i]-b[8])/b[8]*100>=0?'+':'')+F((pp[i]-b[8])/b[8]*100,1)+'%';
@@ -2773,7 +2778,7 @@ if(dlBtn)dlBtn.onclick=async e=>{
   let vs={};
   try{vs=(await call('metadata')).validation_summary||{};}catch(_){}
   const loo=vs.nested_loo_range_pct||[10.42,12.26], lomo=vs.nested_lomo_range_pct||[8.07,19.94];
-  const md=`# Ashes of Microgravity\n\nResearch and educational screening tool. Not medical advice, not a certified safety assessment, and not a substitute for NASA-STD-6001B testing.\n\n## Validation (from /metadata)\n- Core in-sample MAPE: ${vs.core_in_sample_mape_pct??'2.83'}% (5 runs)\n- Extended in-sample MAPE: ${vs.extended_in_sample_mape_pct??'7.83'}% (8 runs)\n- Combined in-sample MAPE: ${vs.combined_in_sample_mape_pct??'5.90'}% (13 runs; optimistic by construction)\n- Nested leave-one-out MAPE: ${loo[0]}-${loo[1]}% (all fitted constants refit per fold, 3 seeds)\n- Nested leave-one-mission-out MAPE: ${lomo[0]}-${lomo[1]}% (unstable when BASS-II is held out)\n- Calibration data is 0g only; 1g/lunar/Mars predictions are extrapolated\n\n## Limits\n- 13 flight runs for 16 fitted constants: several constants are weakly constrained\n- Materials: 118, only 3 have flight data\n- Toxicology: 14 materials have SFPE yields, the rest use chemical-class defaults. Simplified FED/COHb. Illustrative only.\n\nAuthor: Satyam Sharma (B.Tech CSE)\nLicense: Apache 2.0`;
+  const md=`# Ashes of Microgravity\n\nResearch and educational screening tool. Not medical advice, not a certified safety assessment, and not a substitute for NASA-STD-6001B testing.\n\n## Validation (from /metadata)\n- Core in-sample MAPE: ${vs.core_in_sample_mape_pct??'2.83'}% (5 runs)\n- Extended in-sample MAPE: ${vs.extended_in_sample_mape_pct??'7.83'}% (8 runs)\n- Combined in-sample MAPE: ${vs.combined_in_sample_mape_pct??'5.90'}% (13 runs; optimistic by construction)\n- Nested leave-one-out MAPE: ${loo[0]}-${loo[1]}% (all fitted constants refit per fold, 3 seeds)\n- Nested leave-one-mission-out MAPE: ${lomo[0]}-${lomo[1]}% (unstable when BASS-II is held out)\n- Calibration data is 0g only; 1g/lunar/Mars predictions are extrapolated\n- External 1g validation: ${(vs.external_validation&&vs.external_validation.groups&&vs.external_validation.groups['1g_downward_quiescent'])?vs.external_validation.n_points+' published PMMA points (NASA/TM-20210011385), MAPE '+vs.external_validation.groups['1g_downward_quiescent'].mape_pct+'% (model overpredicts by 2.3x to 5.1x)':'not loaded'}\n\n## Limits\n- 13 flight runs for 16 fitted constants: several constants are weakly constrained\n- Materials: 118, only 3 have flight data\n- Toxicology: 14 materials have SFPE yields, the rest use chemical-class defaults. Simplified FED/COHb. Illustrative only.\n\nAuthor: Satyam Sharma (B.Tech CSE)\nLicense: Apache 2.0`;
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));a.download='Ashes_of_Microgravity_README.md';a.click();
 };
 

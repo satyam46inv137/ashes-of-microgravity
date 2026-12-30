@@ -60,7 +60,6 @@ The toxicology model covers four cabin volumes (106 m³ ISS Destiny, 9.3 m³ Ori
 
 - The sample is a finite fuel source. `sample_length_mm` (default 150 mm) with thickness and width sets the fuel mass. When that mass is used up, gas production stops and the cabin decays. The response reports `fuel_mass_initial_g`, `fuel_remaining_g`, `fuel_exhausted_minute`, and `smolder_floor_assumed_gs`.
 - Cabin O2 falls as the fuel burns. The response reports `cabin_o2_pct`, `o2_consumed_g`, and an `o2_pct` column in the timeline. Below about 16% O2 a hypoxia note is added.
-
 - The FED and COHb calculations are simplified forms of the published methods, so treat the outputs as illustrative.
 - Microgravity CO and soot yields are scaled by an assumed factor of 2.1, and a small smolder floor of 0.012 g/s applies even when the flame is extinct. The response reports this as `smolder_floor_assumed_gs`.
 - Species yields for most materials come from chemical-class defaults, not material-specific data. Only 14 materials have SFPE Handbook entries. Every response gives `yield_basis` (`sfpe_handbook_entry` or `chemical_class_default`) and `yield_confidence_note`.
@@ -91,7 +90,7 @@ pip install -r requirements-rag.txt
 python -m ai.ingest
 ```
 
-A prebuilt index is tracked in `ai/chroma_db/`, so `ai.ingest` is only needed after adding papers. With `GROQ_API_KEY` set, `/rag` writes an answer from the retrieved chunks. Without a key it returns a keyword-matched extract from the same chunks. If the RAG packages are not installed, `/rag` returns 503 and `/health` reports `"deployment_mode": "lite"`. Everything else still works.
+A prebuilt index is tracked in `ai/chroma_db/`, so `ai.ingest` is only needed after adding papers to `ai/papers/`. With `GROQ_API_KEY` set, `/rag` writes an answer from the retrieved chunks. Without a key it returns a keyword-matched extract from the same chunks. If the RAG packages are not installed, `/rag` returns 503 and `/health` reports `"deployment_mode": "lite"`. Everything else still works.
 
 ### Tests and validation scripts
 
@@ -117,7 +116,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the full suite on every push an
 
 ## Reliability and safety notes
 
-- **No hardcoded metrics.** `/metadata` computes the in-sample MAPE from the calibration CSV, reads nested metrics from `ai/nested_s*.json`, reads the uncertainty fit from `ai/uncertainty_model.json`, and evaluates `ai/external_validation.csv`. If a file changes, the API reports the new value.
+- **No hardcoded metrics.** `/metadata` computes the in-sample MAPE from the calibration CSV, reads nested metrics from `ai/nested_s*.json`, reads the uncertainty fit from `ai/uncertainty_model.json`, and reads the external validation result from `ai/external_validation_results.json` (written by `ai/external_validation.py`). If a file changes, the API reports the new value.
 - **Custom materials.** User-supplied properties are enriched in memory for that request only. The 118-material database is not changed. Applicability scoring penalises the material as unvalidated (`custom_material: true`).
 - **Surrogate gating.** The surrogate never replaces physics silently. `/predict` flags it `OUT_OF_DISTRIBUTION (Ignored)` when it differs by more than 30%. `/sweep` falls back to physics when an anchor point is extinct or deviates by more than 30%.
 - **RAG guard.** `/rag` caches repeated questions in memory (64 entries), wraps question and context as untrusted data in the prompt, and keeps a per-IP rate limit. It still spends `GROQ_API_KEY` credits on cache misses.
@@ -131,7 +130,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the full suite on every push an
 | :--- | :--- | :--- |
 | GET | `/health` | Status of the physics engine, materials, surrogate and RAG |
 | GET | `/materials` | Material database, optional `?category=` filter |
-| GET | `/metadata` | Validation summary (recomputed live from `ai/calibration_data_1d.csv` and `ai/nested_s*.json`, never hardcoded) and constants provenance |
+| GET | `/metadata` | Validation summary (in-sample errors, nested LOO/LOMO, uncertainty fit, external validation; read from the data files at request time, never hardcoded) and constants provenance |
 | POST | `/predict` | Spread rate, uncertainty (1-sigma and 90% band), surrogate cross-check and toxicology. Accepts optional `custom_material` (rho_s, c_s, k_s, T_pyro, L_v_kJkg, LOI) and `sample_length_mm` |
 | POST | `/toxicology` | Cabin gas levels, SMAC breach times, COHb and FED curve |
 | POST | `/simulate-2d` | 2D thermal-pyrolysis simulation |
@@ -160,7 +159,7 @@ References: de Ris (1969), Fernandez-Pello and Hirano (1983), Olson et al. (1988
 backend/    FastAPI app, flame model, toxicology, materials
 ai/         surrogate, calibration and external validation scripts, RAG, calibration data
 frontend/   single-page UI
-tests/      pytest suite (model, toxicology, materials integrity, API)
+tests/      pytest suite (model, toxicology, materials integrity, RAG helpers, API)
 .github/    CI workflow (pytest + secret check)
 ```
 
