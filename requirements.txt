@@ -5,15 +5,8 @@ pydantic==2.14.4
 python-dotenv==1.2.5
 numpy==2.6.0
 
-# Neural Surrogate (Docker pins the CPU build of torch separately)
+# Neural surrogate
 torch>=2.2,<3.0
-
-# RAG
-groq>=0.9
-chromadb>=0.4
-sentence-transformers>=2.6
-pymupdf>=1.24
-pypdf>=4.0
 
 # Validation
 scipy==1.18.1

@@ -26,7 +26,15 @@ The 1-sigma value combines sensor tolerance propagation with a model-error term 
 
 ## External validation (1g, partial gravity, extinction)
 
-The 13-run calibration set is 0g flight data only. `ai/external_validation.py` evaluates a separate list of published points in `ai/external_validation.csv` without refitting any constant. The CSV currently has the header only: no verified published points were added, so `/metadata` reports `external_validation.n_points = 0`. Add rows with a real source and run `python -m ai.external_validation` to get the error per group.
+The 13-run calibration set is 0g flight data only. `ai/external_validation.py` evaluates a separate list of published points in `ai/external_validation.csv` without refitting any constant. `/metadata` reads the results from `ai/external_validation_results.json`.
+
+The CSV has 4 points from NASA/TM-20210011385 (Fig. 2.11): quiescent 1g downward spread over 100, 200, 300 and 400 um PMMA at 21% O2 (2.8, 1.6, 1.2, 0.9 mm/s).
+
+| Group | Points | MAPE | Result |
+| :--- | :---: | :---: | :--- |
+| 1g_downward_quiescent | 4 | 389% | Model overpredicts by 2.3x to 5.1x |
+
+This is a real gap, not a rounding issue. The model was fitted to 0g flight data, and its 1g branch gives thin PMMA downward spread rates far above the published values. Treat 1g numbers from this tool as order-of-magnitude only. More published 1g, partial-g and extinction points can be added to the CSV, followed by `python -m ai.external_validation`.
 
 ## Calibration and validation
 
@@ -76,23 +84,23 @@ python -m uvicorn backend.main:app --reload --port 8000
 
 The UI is at http://localhost:8000 and the API docs at http://localhost:8000/docs. On Windows you can also run `run.bat`.
 
-With Docker:
+The base install runs the physics, 2D solver, toxicology and UI. The NASA literature Q&A (`/rag`) needs extra packages:
 
 ```bash
-docker build -t ashes-of-microgravity .
-docker run -p 7860:7860 -e GROQ_API_KEY=your_key ashes-of-microgravity
+pip install -r requirements-rag.txt
+python -m ai.ingest
 ```
 
-`Dockerfile.render` and `requirements-render.txt` build a lite image without PyTorch and ChromaDB, for hosts with about 512 MB of memory. In that mode `/health` reports `"deployment_mode": "lite"`, the surrogate and `/rag` are unavailable, and everything else works.
+A prebuilt index is tracked in `ai/chroma_db/`, so `ai.ingest` is only needed after adding papers. With `GROQ_API_KEY` set, `/rag` writes an answer from the retrieved chunks. Without a key it returns a keyword-matched extract from the same chunks. If the RAG packages are not installed, `/rag` returns 503 and `/health` reports `"deployment_mode": "lite"`. Everything else still works.
 
 ### Tests and validation scripts
 
 ```bash
-python -m pytest -q                                      # 333 tests (model, toxicology, materials, API)
+python -m pytest -q                                      # 339 tests (model, toxicology, materials, RAG helpers, API)
 python -m ai.calibrate_constants                         # calibration table
 python -m ai.nested_loo --mode both --workers 4 --seed 0 # nested LOO and LOMO
 python -m ai.calibrate_uncertainty                       # uncertainty fit from nested LOO residuals
-python -m ai.external_validation                         # score external 1g / partial-g points (none added yet)
+python -m ai.external_validation                         # score external 1g / partial-g points (4 PMMA points)
 python -m ai.surrogate_flight_check                      # surrogate vs physics vs flight
 ```
 
@@ -114,7 +122,8 @@ GitHub Actions (`.github/workflows/ci.yml`) runs the full suite on every push an
 - **Surrogate gating.** The surrogate never replaces physics silently. `/predict` flags it `OUT_OF_DISTRIBUTION (Ignored)` when it differs by more than 30%. `/sweep` falls back to physics when an anchor point is extinct or deviates by more than 30%.
 - **RAG guard.** `/rag` caches repeated questions in memory (64 entries), wraps question and context as untrusted data in the prompt, and keeps a per-IP rate limit. It still spends `GROQ_API_KEY` credits on cache misses.
 - **Rate limit.** The limiter is in-memory and per process. With more than one worker, each worker has its own counters. Use a shared store (for example Redis) before scaling out.
-- **Large binary assets.** `ai/chroma_db/` (about 15 MB) and `ai/models/*.pt` are tracked in git so the full deploy works offline. If history size becomes a problem, move them to Git LFS or a release asset.
+- **Large binary assets.** `ai/chroma_db/` (about 15 MB) and `ai/models/*.pt` are tracked in git so the RAG fallback and the surrogate work offline. If history size becomes a problem, move them to Git LFS or a release asset.
+- **Optional packages.** RAG packages live in `requirements-rag.txt` so the base install and CI stay light. RAG helper logic is tested in `tests/test_rag.py` without loading chromadb.
 
 ## API
 
@@ -149,7 +158,7 @@ References: de Ris (1969), Fernandez-Pello and Hirano (1983), Olson et al. (1988
 
 ```text
 backend/    FastAPI app, flame model, toxicology, materials
-ai/         surrogate, calibration and validation scripts, RAG, calibration data
+ai/         surrogate, calibration and external validation scripts, RAG, calibration data
 frontend/   single-page UI
 tests/      pytest suite (model, toxicology, materials integrity, API)
 .github/    CI workflow (pytest + secret check)

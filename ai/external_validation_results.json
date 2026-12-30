@@ -1,0 +1,87 @@
+{
+  "n_points": 4,
+  "groups": {
+    "1g_downward_quiescent": {
+      "n": 4,
+      "n_burning": 4,
+      "mape_pct": 389.47,
+      "sources": [
+        "NASA/TM-20210011385 Fig 2.11"
+      ]
+    }
+  },
+  "points": [
+    {
+      "group": "1g_downward_quiescent",
+      "source": "NASA/TM-20210011385 Fig 2.11",
+      "fuel": "PMMA (Acrylic / Plexiglas)",
+      "config": "Opposed",
+      "geometry": "plate",
+      "g_level": 1.0,
+      "pressure_kPa": 101.3,
+      "o2_pct": 21.0,
+      "flow_cms": 5.0,
+      "thickness_mm": 0.1,
+      "sample_width_mm": 410.0,
+      "spread_mms": 2.8,
+      "notes": "Quiescent 1g downward spread over 100 um PMMA. Value from the TM computational model, stated as matching experiment. Low forced flow used for buoyant downward spread.",
+      "pred_mms": 17.187,
+      "ape_pct": 513.82,
+      "error": "513.8%"
+    },
+    {
+      "group": "1g_downward_quiescent",
+      "source": "NASA/TM-20210011385 Fig 2.11",
+      "fuel": "PMMA (Acrylic / Plexiglas)",
+      "config": "Opposed",
+      "geometry": "plate",
+      "g_level": 1.0,
+      "pressure_kPa": 101.3,
+      "o2_pct": 21.0,
+      "flow_cms": 5.0,
+      "thickness_mm": 0.2,
+      "sample_width_mm": 410.0,
+      "spread_mms": 1.6,
+      "notes": "Quiescent 1g downward spread over 200 um PMMA.",
+      "pred_mms": 8.593,
+      "ape_pct": 437.06,
+      "error": "437.1%"
+    },
+    {
+      "group": "1g_downward_quiescent",
+      "source": "NASA/TM-20210011385 Fig 2.11",
+      "fuel": "PMMA (Acrylic / Plexiglas)",
+      "config": "Opposed",
+      "geometry": "plate",
+      "g_level": 1.0,
+      "pressure_kPa": 101.3,
+      "o2_pct": 21.0,
+      "flow_cms": 5.0,
+      "thickness_mm": 0.3,
+      "sample_width_mm": 410.0,
+      "spread_mms": 1.2,
+      "notes": "Quiescent 1g downward spread over 300 um PMMA.",
+      "pred_mms": 5.729,
+      "ape_pct": 377.42,
+      "error": "377.4%"
+    },
+    {
+      "group": "1g_downward_quiescent",
+      "source": "NASA/TM-20210011385 Fig 2.11",
+      "fuel": "PMMA (Acrylic / Plexiglas)",
+      "config": "Opposed",
+      "geometry": "plate",
+      "g_level": 1.0,
+      "pressure_kPa": 101.3,
+      "o2_pct": 21.0,
+      "flow_cms": 5.0,
+      "thickness_mm": 0.4,
+      "sample_width_mm": 410.0,
+      "spread_mms": 0.9,
+      "notes": "Quiescent 1g downward spread over 400 um PMMA.",
+      "pred_mms": 2.966,
+      "ape_pct": 229.56,
+      "error": "229.6%"
+    }
+  ]
+}

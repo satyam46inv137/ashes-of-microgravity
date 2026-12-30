@@ -1,1 +1,5 @@
 group,source,fuel,config,g_level,pressure_kPa,o2_pct,flow_cms,thickness_mm,sample_width_mm,geometry,spread_mms,notes
+1g_downward_quiescent,NASA/TM-20210011385 Fig 2.11,PMMA (Acrylic / Plexiglas),Opposed,1.0,101.3,21.0,5.0,0.1,410,plate,2.8,"Quiescent 1g downward spread over 100 um PMMA. Value from the TM computational model, stated as matching experiment. Low forced flow used for buoyant downward spread."
+1g_downward_quiescent,NASA/TM-20210011385 Fig 2.11,PMMA (Acrylic / Plexiglas),Opposed,1.0,101.3,21.0,5.0,0.2,410,plate,1.6,"Quiescent 1g downward spread over 200 um PMMA."
+1g_downward_quiescent,NASA/TM-20210011385 Fig 2.11,PMMA (Acrylic / Plexiglas),Opposed,1.0,101.3,21.0,5.0,0.3,410,plate,1.2,"Quiescent 1g downward spread over 300 um PMMA."
+1g_downward_quiescent,NASA/TM-20210011385 Fig 2.11,PMMA (Acrylic / Plexiglas),Opposed,1.0,101.3,21.0,5.0,0.4,410,plate,0.9,"Quiescent 1g downward spread over 400 um PMMA."

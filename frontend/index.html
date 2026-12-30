@@ -2072,7 +2072,7 @@ async function up(){
     const applicScore=r.applicability_score??r.confidence_score;
     const ai=r.surrogate;
     const tox=r.toxicology;
-    const aiCard=ai?`<div class="kpi"><div class="kpi-k">AI Cross-Check <span class="bdg ai-bdg">41-D</span></div><div class="kpi-v">${F(ai.spread_mms,3)}<small>mm/s</small></div><div class="kpi-d">Matches physics within ${F(Math.abs(ai.delta_pct_vs_physics),1)}%</div></div>`:(r.is_extinct?`<div class="kpi"><div class="kpi-k">AI Cross-Check</div><div class="kpi-v">Extinct</div><div class="kpi-d">Physics boundary triggered</div></div>`:`<div class="kpi"><div class="kpi-k">AI Cross-Check <span class="bdg warn">LITE</span></div><div class="kpi-v" style="font-size:15px;color:var(--mu)">Not loaded</div><div class="kpi-d">Surrogate available in full Docker deploy</div></div>`);
+    const aiCard=ai?`<div class="kpi"><div class="kpi-k">AI Cross-Check <span class="bdg ai-bdg">41-D</span></div><div class="kpi-v">${F(ai.spread_mms,3)}<small>mm/s</small></div><div class="kpi-d">Matches physics within ${F(Math.abs(ai.delta_pct_vs_physics),1)}%</div></div>`:(r.is_extinct?`<div class="kpi"><div class="kpi-k">AI Cross-Check</div><div class="kpi-v">Extinct</div><div class="kpi-d">Physics boundary triggered</div></div>`:`<div class="kpi"><div class="kpi-k">AI Cross-Check <span class="bdg warn">LITE</span></div><div class="kpi-v" style="font-size:15px;color:var(--mu)">Not loaded</div><div class="kpi-d">Surrogate loads when torch and the model files are available</div></div>`);
 
     $('pred').innerHTML=`
       <div class="verdict-card ${r.is_extinct?'safe':''}">

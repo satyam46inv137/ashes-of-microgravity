@@ -34,8 +34,6 @@ env/
 .DS_Store
 Thumbs.db
 
-# Docker
-docker-compose.override.yml
 
 # Logs
 *.log
@@ -46,6 +44,4 @@ ai/models/*.pkl
 # HF cache
 .cache/
 
-# Vercel
-.vercel/
 ai/papers/

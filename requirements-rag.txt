@@ -1,0 +1,7 @@
+# Optional extras for the NASA literature Q&A (/rag).
+# Without these the API still runs; /rag returns 503 and /health reports lite mode.
+groq>=0.9
+chromadb>=0.4
+sentence-transformers>=2.6
+pymupdf>=1.24
+pypdf>=4.0

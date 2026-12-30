@@ -934,7 +934,7 @@ def transient(req: TransientRequest):
 def rag(req: RAGRequest):
     kb = _get_kb()
     if not kb:
-        raise HTTPException(status_code=503, detail="RAG not available (lite deployment).")
+        raise HTTPException(status_code=503, detail="RAG not available. Install the optional packages: pip install -r requirements-rag.txt, then restart the server.")
     try:
         return kb.query(req.query.strip(), n_results=req.n_results)
     except Exception:

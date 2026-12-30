@@ -4,8 +4,9 @@ import re
 from collections import OrderedDict
 from pathlib import Path
 
-import chromadb
-from chromadb.utils import embedding_functions
+# chromadb and sentence-transformers are optional (see requirements-rag.txt). They are
+# imported inside NASAKnowledgeBase.__init__ so this module and its fallback text helpers
+# can be imported and tested without the heavy RAG packages.
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
@@ -115,6 +116,9 @@ def _synthesize_fallback(question, context, sources):
 
 class NASAKnowledgeBase:
     def __init__(self, papers_dir=None, persist_dir=None, force_reingest=False):
+        import chromadb
+        from chromadb.utils import embedding_functions
+
         if papers_dir is None:
             papers_dir = Path(__file__).parent / "papers"
         if persist_dir is None:
