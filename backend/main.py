@@ -67,6 +67,122 @@ def _load_provenance() -> dict:
     return {}
 
 
+CALIBRATION_CSV = PROJECT_ROOT / "ai" / "calibration_data_1d.csv"
+CALIBRATION_FUEL_ALIASES = {
+    "SIBAL": "SIBAL Standard Fabric",
+    "PMMA": "PMMA (Acrylic / Plexiglas)",
+    "PMMA_Flat": "PMMA (Acrylic / Plexiglas)",
+    "PMMA_Sheet": "PMMA (Acrylic / Plexiglas)",
+    "PMMA_Rod": "PMMA (Acrylic / Plexiglas)",
+    "PMMA_Sphere": "PMMA (Acrylic / Plexiglas)",
+    "Nomex_HT9040": "Nomex 450 (Aramid Fabric)",
+}
+FLIGHT_BENCHMARKS = ["Saffire-I", "Saffire-II", "Saffire-III", "Saffire-IV", "Saffire-V", "BASS", "BASS-II"]
+
+
+def _compute_in_sample_metrics() -> Dict[str, Any]:
+    """Recompute in-sample MAPE from ai/calibration_data_1d.csv with the current model.
+
+    The public (rounded) predict() output is used, so the numbers can never go stale
+    when fire_model.py or the calibration data changes.
+    """
+    import csv
+
+    if not CALIBRATION_CSV.exists():
+        return {}
+    errors: Dict[str, list] = {"core": [], "extended": []}
+    with open(CALIBRATION_CSV, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            tier = (row.get("tier") or "").strip().lower()
+            if tier not in errors:
+                continue
+            mat_name = CALIBRATION_FUEL_ALIASES.get(row.get("fuel", ""))
+            if not mat_name or mat_name not in MAT_DICT:
+                continue
+            res = fire_model.predict(
+                mat_name,
+                g_level=float(row["g_level"]),
+                pressure_kPa=float(row["pressure_kPa"]),
+                oxygen_pct=float(row["o2_pct"]),
+                flow_vel_cms=float(row["flow_cms"]),
+                thickness_mm=float(row["thickness_mm"]),
+                configuration=row["config"],
+                sample_width_mm=float(row["sample_width_mm"]),
+                geometry=row["geometry"],
+            )
+            pred = 0.0 if res["is_extinct"] else res["flame_spread_mms"]
+            actual = float(row["spread_mms"])
+            errors[tier].append(abs(pred - actual) / actual * 100.0 if actual > 0 else 100.0)
+
+    def _mape(vals: list):
+        return round(sum(vals) / len(vals), 2) if vals else None
+
+    return {
+        "core_in_sample_mape_pct": _mape(errors["core"]),
+        "extended_in_sample_mape_pct": _mape(errors["extended"]),
+        "combined_in_sample_mape_pct": _mape(errors["core"] + errors["extended"]),
+        "in_sample_runs": {"core": len(errors["core"]), "extended": len(errors["extended"])},
+    }
+
+
+def _load_validation_summary() -> Dict[str, Any]:
+    """Build the /metadata validation block from saved nested-LOO result files and the CSV.
+
+    No metric is typed in by hand. If a file is missing its key is simply absent.
+    """
+    nested_loo: Dict[str, float] = {}
+    nested_lomo: Dict[str, float] = {}
+    nested_in_sample: Dict[str, float] = {}
+    source_files = []
+    n_fitted = None
+    for seed in ("0", "100", "200"):
+        path = PROJECT_ROOT / "ai" / f"nested_s{seed}.json"
+        if not path.exists():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            nested_loo[f"seed_{seed}"] = round(data["nested_loo"]["nested"]["MAPE"], 2)
+            nested_lomo[f"seed_{seed}"] = round(data["nested_lomo"]["nested"]["MAPE"], 2)
+            nested_in_sample[f"seed_{seed}"] = round(data["in_sample_with_tuned_constants"]["MAPE"], 2)
+            n_fitted = data.get("n_params", n_fitted)
+            source_files.append(f"ai/nested_s{seed}.json")
+        except Exception as e:
+            logger.warning(f"Could not parse validation file {path}: {e}")
+
+    summary: Dict[str, Any] = {}
+    try:
+        summary.update(_compute_in_sample_metrics())
+        if summary:
+            summary["in_sample_result"] = (
+                "In-sample fit on the 13 calibration runs. Optimistic by construction; "
+                "use the nested metrics for an honest out-of-sample estimate."
+            )
+            source_files.append("ai/calibration_data_1d.csv")
+    except Exception as e:
+        logger.warning(f"In-sample validation recompute failed: {e}")
+
+    summary["nested_loo_mape_pct"] = nested_loo
+    summary["nested_lomo_mape_pct"] = nested_lomo
+    summary["nested_in_sample_with_tuned_constants_mape_pct"] = nested_in_sample
+    if nested_loo:
+        lo, hi = min(nested_loo.values()), max(nested_loo.values())
+        summary["nested_loo_range_pct"] = [lo, hi]
+    if nested_lomo:
+        lo, hi = min(nested_lomo.values()), max(nested_lomo.values())
+        summary["nested_lomo_range_pct"] = [lo, hi]
+    summary["nested_n_fitted_constants"] = n_fitted
+    summary["flight_benchmarks"] = FLIGHT_BENCHMARKS
+    summary["validation_note"] = (
+        "Nested leave-one-out and leave-one-mission-out refit all fitted constants inside each fold, "
+        "so the held-out run never influences the constants used to predict it. "
+        "The model has few calibration runs (13) for the number of fitted constants: several constants "
+        "are weakly constrained. Treat them as fitting parameters, not measurements. "
+        "Calibration data is 0g only; 1g/lunar/Mars outputs are extrapolated."
+    )
+    summary["source_files"] = source_files
+    return summary
+
+
 _surrogate = None   # None=not tried, False=failed, instance=loaded
 _kb = None
 
@@ -97,7 +213,12 @@ def _get_kb():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.provenance = _load_provenance()
-    logger.info("Startup: physics + materials ready. Surrogate/RAG lazy-load on first use.")
+    t0 = time.perf_counter()
+    app.state.validation_summary = _load_validation_summary()
+    logger.info(
+        f"Startup: physics + materials ready; validation summary built in "
+        f"{(time.perf_counter() - t0) * 1000.0:.1f} ms. Surrogate/RAG lazy-load on first use."
+    )
     yield
     logger.info("Shutting down.")
 
@@ -442,6 +563,36 @@ class InsightResponse(BaseModel):
     disclaimer: Optional[str] = None
 
 
+SweepParameterType = Literal["g_level", "pressure_kPa", "oxygen_pct", "flow_vel_cms", "thickness_mm", "sample_width_mm"]
+
+
+class SweepRequest(BaseModel):
+    material: str = Field(..., min_length=1)
+    baseline: Baseline
+    parameter: SweepParameterType = "oxygen_pct"
+    start: float = Field(..., description="First value of the swept parameter")
+    end: float = Field(..., description="Last value of the swept parameter")
+    steps: int = Field(default=15, ge=2, le=40)
+
+
+class SweepPoint(BaseModel):
+    value: float
+    flame_spread_mms: float
+    flame_temp_K: float
+    is_extinct: bool
+    source: str
+
+
+class SweepResponse(BaseModel):
+    material: str
+    parameter: str
+    points: List[SweepPoint]
+    surrogate_used: bool
+    anchor_max_deviation_pct: Optional[float] = None
+    fallback_reason: Optional[str] = None
+    note: str
+
+
 class MetadataResponse(BaseModel):
     api_version: str
     validation_summary: Dict[str, Any]
@@ -681,6 +832,8 @@ def sensitivity(req: SensitivityRequest):
             req.baseline.model_dump(),
             perturbation=req.perturbation,
         )
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     except Exception:
         logger.exception("Sensitivity calculation error")
         raise HTTPException(status_code=400, detail="Sensitivity calculation failed for given baseline.")
@@ -741,26 +894,129 @@ def insight(req: InsightRequest):
         raise HTTPException(status_code=500, detail="Safety insight generation failed.")
 
 
+def _sweep_physics_point(material: str, base: Dict[str, Any], parameter: str, value: float) -> dict:
+    res = fire_model.predict(material, **{**base, parameter: value})
+    return {
+        "value": round(value, 4),
+        "flame_spread_mms": res["flame_spread_mms"],
+        "flame_temp_K": res["flame_temp_K"],
+        "is_extinct": res["is_extinct"],
+        "source": "physics",
+    }
+
+
+def _sweep_surrogate_point(surrogate, mat: dict, base: Dict[str, Any], parameter: str, value: float):
+    p = {**base, parameter: value}
+    ai = surrogate.predict(
+        p["g_level"], p["oxygen_pct"], p["flow_vel_cms"], p["thickness_mm"], mat,
+        configuration=p["configuration"], pressure_kPa=p["pressure_kPa"],
+        sample_width_mm=p["sample_width_mm"], geometry=p["geometry"], edge_boundary=p["edge_boundary"],
+    )
+    return float(ai["spread_mms"]["mean"]), float(ai["flame_temp_K"]["mean"])
+
+
+@app.post("/sweep", response_model=SweepResponse, tags=["Simulation"],
+          summary="Scan one parameter; uses the neural surrogate only when verified against physics anchors")
+def sweep(req: SweepRequest):
+    mat = _ensure_material_exists(req.material)
+    lo, hi = min(req.start, req.end), max(req.start, req.end)
+    values = [lo + (hi - lo) * i / (req.steps - 1) for i in range(req.steps)]
+    base = req.baseline.model_dump()
+
+    note = (
+        "The surrogate emulates the physics engine. Its curve is returned only when it matches the "
+        "physics engine at the start, middle and end points (within 30%) and none of those points "
+        "is extinct. Otherwise the physics engine computes every point. Points that are not "
+        "extinction-checked by physics can miss a quenching boundary; use /predict for final values."
+    )
+
+    surrogate = _get_surrogate()
+    fallback_reason: Optional[str] = None
+    anchor_max_dev: Optional[float] = None
+
+    if surrogate is not None:
+        anchor_idx = sorted({0, len(values) // 2, len(values) - 1})
+        anchor_results: Dict[int, tuple] = {}
+        anchor_max_dev = 0.0
+        usable = True
+        for i in anchor_idx:
+            phys = fire_model.predict(req.material, **{**base, req.parameter: values[i]})
+            if phys["is_extinct"]:
+                usable = False
+                fallback_reason = "Sweep crosses an extinction boundary; physics engine used for all points."
+                break
+            try:
+                s_spread, s_temp = _sweep_surrogate_point(surrogate, mat, base, req.parameter, values[i])
+            except Exception as e:
+                usable = False
+                fallback_reason = f"Surrogate error at anchor point: {e}"
+                break
+            dev = abs(s_spread - phys["flame_spread_mms"]) / max(phys["flame_spread_mms"], 1e-9) * 100.0
+            anchor_max_dev = max(anchor_max_dev, dev)
+            if dev > 30.0:
+                usable = False
+                fallback_reason = (
+                    f"Surrogate differs from physics by {dev:.1f}% at {req.parameter}={values[i]:.4g}; "
+                    "physics engine used for all points."
+                )
+                break
+            anchor_results[i] = (round(s_spread, 3), round(s_temp, 1))
+
+        if usable:
+            points: List[dict] = []
+            for i, v in enumerate(values):
+                if i in anchor_results:
+                    s_spread, s_temp = anchor_results[i]
+                    source = "surrogate_verified_with_physics"
+                else:
+                    try:
+                        s_spread, s_temp = _sweep_surrogate_point(surrogate, mat, base, req.parameter, v)
+                    except Exception as e:
+                        usable = False
+                        fallback_reason = f"Surrogate error at {req.parameter}={v:.4g}: {e}"
+                        break
+                    s_spread, s_temp, source = round(s_spread, 3), round(s_temp, 1), "surrogate"
+                points.append({
+                    "value": round(v, 4),
+                    "flame_spread_mms": s_spread,
+                    "flame_temp_K": s_temp,
+                    "is_extinct": False,
+                    "source": source,
+                })
+            if usable:
+                return {
+                    "material": req.material,
+                    "parameter": req.parameter,
+                    "points": points,
+                    "surrogate_used": True,
+                    "anchor_max_deviation_pct": round(anchor_max_dev, 2),
+                    "fallback_reason": None,
+                    "note": note,
+                }
+    else:
+        fallback_reason = "Surrogate not loaded (lite mode or model files missing)."
+
+    points = [_sweep_physics_point(req.material, base, req.parameter, v) for v in values]
+    return {
+        "material": req.material,
+        "parameter": req.parameter,
+        "points": points,
+        "surrogate_used": False,
+        "anchor_max_deviation_pct": None if anchor_max_dev is None else round(anchor_max_dev, 2),
+        "fallback_reason": fallback_reason or "Surrogate not used.",
+        "note": note,
+    }
+
+
 @app.get("/metadata", response_model=MetadataResponse, tags=["System"], summary="Model validation metrics & constants provenance")
 def metadata():
     prov = getattr(app.state, "provenance", None) or _load_provenance()
+    validation = getattr(app.state, "validation_summary", None)
+    if not validation:
+        validation = _load_validation_summary()
     return {
         "api_version": "2.1.0",
-        "validation_summary": {
-            "core_in_sample_mape_pct": 2.83,
-            "extended_in_sample_mape_pct": 7.83,
-            "combined_in_sample_mape_pct": 5.90,
-            "combined_in_sample_unrounded_mape_pct": 6.03,
-            "nested_loo_mape_pct": {"seed_0": 10.67, "seed_100": 12.26, "seed_200": 10.42},
-            "nested_lomo_mape_pct": {"seed_0": 19.94, "seed_100": 10.19, "seed_200": 8.07},
-            "legacy_partial_loo_pct": {"core_5": 4.15, "all_13": 6.68},
-            "nested_n_fitted_constants": 16,
-            "validation_note": (
-                "Nested LOO refits all 16 empirical constants per fold. In-sample 5.90% uses the rounded public "
-                "predict() output; 6.03% uses unrounded values. Legacy LOO refit only 4 constants and is optimistic."
-            ),
-            "flight_benchmarks": ["Saffire-I", "Saffire-II", "Saffire-III", "Saffire-IV", "Saffire-V", "BASS", "BASS-II"],
-        },
+        "validation_summary": validation,
         "uncertainty_semantics": prov.get("uncertainty_semantics", {}),
         "constants_count": len(prov.get("constants", {})),
         "constants": prov.get("constants", {}),

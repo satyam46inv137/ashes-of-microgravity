@@ -669,6 +669,8 @@ class FireModel:
         thickness_mm = kwargs.get("thickness_mm", 2.0)
         configuration = kwargs.get("configuration", "Opposed")
         config_norm = configuration.lower().strip()
+        if config_norm not in ("opposed", "concurrent"):
+            raise ValueError(f"Invalid configuration '{configuration}'. Must be 'Opposed' or 'Concurrent'.")
         is_concurrent = config_norm == "concurrent"
 
         base_pred = self.predict(
@@ -770,9 +772,6 @@ class FireModel:
             burn_i, burn_j = np.where(burning_mask)
 
             if len(burn_i) > 0:
-                X_m = np.arange(nx)[:, None] * dx
-                Y_m = np.arange(ny)[None, :] * dy
-
                 is_front = np.zeros_like(burning_mask)
                 is_front[1:, :] |= burning_mask[1:, :] & (state[:-1, :] == 0)
                 is_front[:-1, :] |= burning_mask[:-1, :] & (state[1:, :] == 0)
@@ -787,20 +786,25 @@ class FireModel:
                 q_surf_avg = 0.4 * emissivity * STEFAN_BOLTZMANN * (max(T_pyro, T_inf) ** 4 - T_inf ** 4)
                 flux_scale = q_preheat_planar + q_surf_avg
 
-                for bi, bj in zip(fi, fj):
-                    x_b = bi * dx
-                    y_b = bj * dy
-                    dx_grid = X_m - x_b
-                    dy_grid = Y_m - y_b
-
+                # Vectorized kernel evaluation: process front cells in chunks of K so the
+                # (K, nx, ny) kernel block stays small. Each chunk computes the exponential
+                # decay once for all K front cells, instead of a Python loop per cell.
+                xs_idx = np.arange(nx) * dx
+                ys_idx = np.arange(ny) * dy
+                kernel_chunk = 64
+                for s in range(0, len(fi), kernel_chunk):
+                    bi = fi[s:s + kernel_chunk][:, None, None]
+                    bj = fj[s:s + kernel_chunk][:, None, None]
+                    dx_grid = xs_idx[None, :, None] - bi * dx
+                    dy_grid = ys_idx[None, None, :] - bj * dy
                     if is_concurrent:
                         x_decay = np.where(dx_grid >= 0, dx_grid / L_forward, -dx_grid / (0.35 * L_forward))
                     else:
                         x_decay = np.abs(dx_grid) / L_forward
                     y_decay = np.abs(dy_grid) / L_lateral
-
-                    kernel = np.exp(-(x_decay + y_decay))
-                    Q_flame = np.maximum(Q_flame, flux_scale * transverse_boost[bj] * kernel)
+                    weight = (flux_scale * transverse_boost[fj[s:s + kernel_chunk]])[:, None, None]
+                    kernels = weight * np.exp(-(x_decay + y_decay))
+                    np.maximum(Q_flame, kernels.max(axis=0), out=Q_flame)
 
             Q_loss = emissivity * STEFAN_BOLTZMANN * (np.maximum(T, T_inf) ** 4 - T_inf ** 4)
             Q_total = np.where(state < 2, Q_flame - Q_loss, 0.0)

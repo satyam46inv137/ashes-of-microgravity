@@ -291,7 +291,7 @@ def evaluate_crew_toxicity(
         mass_burn_rate_gs * 60.0 * profile["soot_yield_gg"] * incomplete_comb_factor * 1000.0
     ) / max(cabin_volume_m3, 1.0)
 
-    # Integrate ODE minute-by-minute across exposure_minutes (dt = 1.0 min)
+    # Integrate ODE over exposure_minutes with a 1-minute step and an exact final partial step.
     n_steps = max(1, int(math.ceil(exposure_minutes)))
     conc_ppm: Dict[str, float] = {g: 0.0 for g in GAS_MOLAR_MASS}
     conc_ppm["CO2"] = 4000.0  # Typical ISS baseline CO2 ~ 4,000 ppm (0.4%)
@@ -304,10 +304,16 @@ def evaluate_crew_toxicity(
     timeline: List[Dict[str, Any]] = []
     time_to_incapacitation_min: Optional[float] = None
     time_to_1h_smac_min: Optional[float] = None
+    elapsed_min = 0.0
 
-    for minute in range(1, n_steps + 1):
-        # Update cabin concentrations via exact exponential step
-        decay = math.exp(-lambda_eclss_min * 1.0)
+    for _step in range(n_steps):
+        dt_min = min(1.0, exposure_minutes - elapsed_min)
+        if dt_min <= 0:
+            break
+        elapsed_min += dt_min
+
+        # Update cabin concentrations via exact exponential step over dt_min
+        decay = math.exp(-lambda_eclss_min * dt_min)
         for gas in GAS_MOLAR_MASS:
             baseline = 4000.0 if gas == "CO2" else 0.0
             c_eq = baseline + (gen_ppm_min[gas] / max(lambda_eclss_min, 1e-6))
@@ -320,16 +326,16 @@ def evaluate_crew_toxicity(
         if time_to_1h_smac_min is None:
             for g_check, limits in NASA_SMAC_LIMITS_PPM.items():
                 if conc_ppm[g_check] >= limits["1h"]:
-                    time_to_1h_smac_min = float(minute)
+                    time_to_1h_smac_min = round(elapsed_min, 2)
                     break
 
         # Check if crew has donned 100% O2 Portable Breathing Apparatus (PBA)
-        mask_active = (mask_don_minute is not None) and (minute >= mask_don_minute)
+        mask_active = (mask_don_minute is not None) and (elapsed_min >= mask_don_minute - 1e-9)
 
         if mask_active:
             # 100% O2 PBA eliminates further toxic inhalation and washes out COHb (t_1/2 = 74 min)
             k_washout = math.log(2.0) / 74.0
-            cohb_pct = 0.8 + (cohb_pct - 0.8) * math.exp(-k_washout * 1.0)
+            cohb_pct = 0.8 + (cohb_pct - 0.8) * math.exp(-k_washout * dt_min)
             fec_irritant = 0.0
         else:
             # Purser CO2 hyperventilation factor: V_CO2 = exp(0.1903 * %CO2 + 2.0004) / 7.1
@@ -340,11 +346,11 @@ def evaluate_crew_toxicity(
             # CFK COHb% uptake step (tau ~ 220 min / effective_vent)
             cohb_eq = min(75.0, 0.8 + 0.155 * conc_ppm["CO"])
             tau_cfk = 220.0 / max(effective_vent, 0.5)
-            cohb_pct = cohb_eq + (cohb_pct - cohb_eq) * math.exp(-1.0 / tau_cfk)
+            cohb_pct = cohb_eq + (cohb_pct - cohb_eq) * math.exp(-dt_min / tau_cfk)
 
             # ISO 13571 Asphyxiant FED increment (CO + HCN, scaled by hyperventilation)
-            dfed_co = (conc_ppm["CO"] / 35000.0) * effective_vent
-            dfed_hcn = ((conc_ppm["HCN"] ** 2.36) / 1.2e6) * effective_vent if conc_ppm["HCN"] > 0 else 0.0
+            dfed_co = (conc_ppm["CO"] / 35000.0) * effective_vent * dt_min
+            dfed_hcn = ((conc_ppm["HCN"] ** 2.36) / 1.2e6) * effective_vent * dt_min if conc_ppm["HCN"] > 0 else 0.0
             fed_asphyxiant += dfed_co + dfed_hcn
 
             # ISO 13571 Instantaneous Irritant FEC (HCl / 1000 + HF / 500 + NO2 / 250)
@@ -357,10 +363,10 @@ def evaluate_crew_toxicity(
         fed_total = fed_asphyxiant + fec_irritant
         if time_to_incapacitation_min is None and (fed_total >= 0.30 or cohb_pct >= 20.0):
             # FED = 0.30 is ISO 13571 threshold for vulnerable/impaired performance incapacitation
-            time_to_incapacitation_min = float(minute)
+            time_to_incapacitation_min = round(elapsed_min, 2)
 
         timeline.append({
-            "minute": minute,
+            "minute": round(elapsed_min, 2),
             "co_ppm": round(conc_ppm["CO"], 2),
             "hcn_ppm": round(conc_ppm["HCN"], 3),
             "hcl_ppm": round(conc_ppm["HCl"], 2),
@@ -395,55 +401,77 @@ def evaluate_crew_toxicity(
     final_cohb = timeline[-1]["cohb_pct"]
     total_mass_burned_g = mass_burn_rate_gs * (exposure_minutes * 60.0)
 
-    # Clinical Triage Classification
+    # Illustrative screening classification. These labels are NOT a medical assessment
+    # and NOT a fire-response procedure. They only map the model outputs to a coarse band.
     if final_fed >= 0.30 or max_smac_1h_ratio >= 2.0 or final_cohb >= 15.0:
         triage_severity = "CRITICAL"
-        triage_action = "CRITICAL: IMMEDIATE PBA 100% O2 DONNING & MODULE ISOLATION"
+        triage_action = "ILLUSTRATIVE SCREENING: HIGHEST MODEL ALERT - exposure band above all screening thresholds"
     elif max_smac_1h_ratio >= 1.0 or final_cohb >= 5.0 or soot_mg_m3 >= 15.0:
         triage_severity = "WARNING"
-        triage_action = "WARNING: DON OXYGEN MASK (PBA) & BOOST ECLSS SCRUBBING"
+        triage_action = "ILLUSTRATIVE SCREENING: ELEVATED - model estimate crosses a 1-hr NASA SMAC limit"
     elif max_smac_1h_ratio >= 0.35 or soot_mg_m3 >= 3.0:
         triage_severity = "CAUTION"
-        triage_action = "CAUTION: ACTIVATE TRACE CONTAMINANT CONTROL (TCCS)"
+        triage_action = "ILLUSTRATIVE SCREENING: WATCH - model estimate is a large fraction of a 1-hr NASA SMAC limit"
     else:
         triage_severity = "NOMINAL"
-        triage_action = "NOMINAL: WITHIN NASA 1-HR SMAC ENVELOPE"
+        triage_action = "ILLUSTRATIVE SCREENING: WITHIN NASA 1-HR SMAC ENVELOPE (model estimate)"
+
+    triage_basis = (
+        "Screening band from simplified FED, COHb and SMAC models. Not a medical diagnosis, "
+        "not clinical guidance, and not a substitute for mission medical or fire-response procedures."
+    )
 
     clinical_pearls: List[str] = [
         (
             f"Pulse Oximetry Blindspot: Standard SpO2 sensors read Carboxyhemoglobin "
             f"(est. {final_cohb:.1f}% COHb) as Oxyhemoglobin, displaying falsely normal SpO2 (>97%) "
-            f"despite cellular hypoxia. Use CO-oximetry or exhaled CO breath analysis."
+            f"despite cellular hypoxia. CO-oximetry or exhaled CO breath analysis gives a truer reading."
         ),
         (
             f"Zero-G Aerosol Persistence: Without gravitational sedimentation, sub-micron soot "
-            f"({soot_mg_m3:.1f} mg/m3) remains suspended indefinitely, driving deep alveolar "
+            f"({soot_mg_m3:.1f} mg/m3) remains suspended for a long time, driving deep alveolar "
             "deposition and corneal irritation until HEPA/ECLSS filtration clears the cabin."
         ),
     ]
 
     if gases_report["HCN"]["ppm"] > 1.0:
         clinical_pearls.append(
-            f"Cyanide Antidote Protocol: Elevated HCN ({gases_report['HCN']['ppm']:.2f} ppm) blocks "
-            "mitochondrial cytochrome c oxidase. Administer Hydroxocobalamin (Cyanokit, 5 g IV); "
-            "avoid nitrites which induce methemoglobinemia and worsen CO hypoxia."
+            f"Cyanide Exposure Signal: Elevated HCN ({gases_report['HCN']['ppm']:.2f} ppm) blocks "
+            "mitochondrial cytochrome c oxidase. Cyanide poisoning is a medical emergency; only "
+            "trained mission medical personnel should choose antidote therapy."
         )
     if gases_report["HCl"]["ppm"] > 2.0 or gases_report["HF"]["ppm"] > 1.0:
         clinical_pearls.append(
-            "Delayed Pulmonary Edema Watch: Corrosive acid halides (HCl/HF) cause delayed alveolar "
-            "capillary leak 6 to 24 hours post-exposure; mandate serial SpO2/auscultation checks."
+            "Delayed Pulmonary Edema Watch: Corrosive acid halides (HCl/HF) can cause delayed alveolar "
+            "capillary leak hours after exposure; medical staff should watch for delayed symptoms."
+        )
+
+    sfpe_calibrated = material.get("name") in SFPE_MATERIAL_YIELDS
+    if sfpe_calibrated:
+        yield_confidence_note = (
+            "Species yields for this material come from SFPE Handbook (Tewarson) entries. "
+            "They are still idealised well-ventilated values, not spacecraft fire measurements."
+        )
+    else:
+        yield_confidence_note = (
+            "Species yields for this material are a chemical-class default, NOT material-specific "
+            "measurements. Treat gas concentrations as order-of-magnitude screening estimates."
         )
 
     return {
         "combustion_mode": mode_label,
         "chemical_class": profile["chemical_class"],
-        "sfpe_calibrated": material.get("name") in SFPE_MATERIAL_YIELDS,
+        "sfpe_calibrated": sfpe_calibrated,
+        "yield_basis": "sfpe_handbook_entry" if sfpe_calibrated else "chemical_class_default",
+        "yield_confidence_note": yield_confidence_note,
+        "triage_basis": triage_basis,
         "cabin_volume_m3": cabin_volume_m3,
         "exposure_minutes": exposure_minutes,
         "eclss_active": eclss_active,
         "crew_activity": activity_norm,
         "mask_don_minute": mask_don_minute,
         "mass_burn_rate_gs": round(mass_burn_rate_gs, 4),
+        "smolder_floor_assumed_gs": 0.012 if (bool(pred_result.get("is_extinct", False)) or float(pred_result.get("flame_spread_mms", 0.0)) <= 1e-6) else 0.0,
         "total_mass_burned_g": round(total_mass_burned_g, 2),
         "incomplete_combustion_multiplier": incomplete_comb_factor,
         "gases_ppm": gases_report,

@@ -1413,7 +1413,6 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
             <g stroke="#91aaa3" stroke-opacity=".55" fill="none"><path d="M34 350H606"/><path d="M34 345v10M606 345v10"/></g>
             <text x="320" y="373" text-anchor="middle" fill="#829c96" font-family="JetBrains Mono, monospace" font-size="8" letter-spacing="1.5">ILLUSTRATIVE SCHEMATIC · NOT FLIGHT IMAGERY</text>
           </svg>
-          <div class="art-coordinate art-coordinate-tl">FIELD 01 <span>·</span> CONVECTION / DIFFUSION</div>
         </div>
         <div class="hero-art-foot"><span>COMBUSTION MORPHOLOGY</span><span>BEHAVIOUR DEPENDS ON MATERIAL, O₂ &amp; FLOW</span></div>
       </div>
@@ -1784,6 +1783,25 @@ let MATS=[],CORE=[],MB={},tok=0,LAST=null,deb,pdeTimer=null,pdeAnim=null,activeT
 const C=new Map();
 
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2400)}
+function downloadText(name,text,type){
+  const a=document.createElement('a');const url=URL.createObjectURL(new Blob([text],{type}));
+  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+}
+function exportResultJson(){
+  if(!LAST){toast('Run a prediction first');return}
+  const payload={generated_at:new Date().toISOString(),inputs:S(),result:LAST,disclaimer:LAST.disclaimer||'Research and educational screening tool. Not medical advice and not a substitute for NASA-STD-6001B testing.'};
+  downloadText('ashes_of_microgravity_result.json',JSON.stringify(payload,null,2),'application/json');
+  toast('Result downloaded as JSON');
+}
+function exportToxCsv(){
+  const tl=LAST&&LAST.toxicology&&LAST.toxicology.timeline;
+  if(!tl||!tl.length){toast('No toxicology timeline to export');return}
+  const cols=Object.keys(tl[0]);
+  const csv=[cols.join(','),...tl.map(r=>cols.map(c=>JSON.stringify(r[c]??'')).join(','))].join('\n');
+  downloadText('ashes_of_microgravity_toxicology.csv',csv,'text/csv');
+  toast('Toxicology timeline downloaded as CSV');
+}
 function status(ok,msg){const s=$('st');s.className="st app-status "+(ok?"on":"off");$('stt').textContent=ok?"API ONLINE":"API OFFLINE";const e=$('err');if(ok){e.style.display="none"}else{e.style.display="block";e.textContent=msg||("Cannot reach FastAPI backend at "+API_BASE)}}
 
 const S=()=>{
@@ -1963,6 +1981,10 @@ async function up(){
           <span class="bdg ${applicScore>=90?'ok':applicScore>=60?'warn':'no'}">Model Credibility: ${applicScore}/100</span>
           ${tox?`<span class="bdg ${tox.triage_severity==='NOMINAL'?'ok':tox.triage_severity==='CAUTION'?'warn':'no'}">Smoke Risk: ${esc(tox.triage_severity)}</span>`:''}
         </div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn" id="dlJson">Export result (JSON)</button>
+          <button type="button" class="btn" id="dlCsv">Export toxicology timeline (CSV)</button>
+        </div>
       </div>
 
       <div class="kpi-4" style="margin-top:14px">
@@ -1985,6 +2007,8 @@ async function up(){
       </div>
     `;
 
+    if($('dlJson'))$('dlJson').onclick=exportResultJson;
+    if($('dlCsv'))$('dlCsv').onclick=exportToxCsv;
     if(tox) renderToxicology(tox);
     if($('gq'))[...$('gq').children].forEach(b=>b.classList.toggle('on',+b.dataset.g==q.g));
 
@@ -2043,9 +2067,11 @@ function renderToxicology(tox){
   $('toxOut').innerHTML=`
     <div class="triage-box ${esc(tox.triage_severity)}">
       <div>
-        <div class="lbl" style="margin-bottom:4px">Medical Triage Status · ${esc(tox.chemical_class)}</div>
+        <div class="lbl" style="margin-bottom:4px">Illustrative Triage · Not Medical Advice · ${esc(tox.chemical_class)}</div>
         <div style="font-size:17px;font-weight:800">${esc(tox.triage_action)}</div>
         <div class="kpi-d" style="margin-top:4px"><b>Primary Risk:</b> ${esc(tox.primary_syndrome)}</div>
+        <div class="kpi-d" style="margin-top:4px"><b>Gas yield source:</b> ${tox.yield_basis==='sfpe_handbook_entry'?'SFPE Handbook entry':'Chemical-class default (not measured for this material)'}</div>
+        <div class="kpi-d" style="margin-top:2px">${esc(tox.yield_confidence_note||'')}</div>
       </div>
       <div style="text-align:right;font:600 12px 'JetBrains Mono',monospace;color:var(--tx-soft)">
         <div>0g CO/Soot Multiplier: <b style="color:var(--amb)">${tox.incomplete_combustion_multiplier}×</b></div>
@@ -2088,7 +2114,8 @@ function renderToxicology(tox){
       </div>
     </div>
 
-    ${(tox.clinical_pearls||[]).map(p=>`<div class="pearl"><b>Clinical note (illustrative):</b> ${esc(p)}</div>`).join('')}
+    <div class="pearl"><b>Model limits:</b> ${esc(tox.triage_basis||'Illustrative screening only. Not a medical assessment.')}</div>
+    ${(tox.clinical_pearls||[]).map(p=>`<div class="pearl"><b>Background note (illustrative, not medical advice):</b> ${esc(p)}</div>`).join('')}
   `;
 }
 
@@ -2269,6 +2296,16 @@ async function renderWorkbench(tName){
         return{mp,r2,n};
       };
       const coreP=calc(pp,b=>b[9]==='core'),allP=calc(pp,()=>true),allA=calc(pa,()=>true);
+      let vs={};
+      try{vs=(await call('metadata')).validation_summary||{};}catch(_){}
+      const looR=vs.nested_loo_range_pct||[10.4,12.3];
+      const lomoR=vs.nested_lomo_range_pct||[8.1,19.9];
+      const combIn=vs.combined_in_sample_mape_pct??allP.mp;
+      const coreIn=vs.core_in_sample_mape_pct??coreP.mp;
+      const parBtn=document.querySelector('#tabs button[data-tab="parity"]');
+      if(parBtn)parBtn.textContent=`NASA Flight Parity (${F(combIn,2)}% In-Sample · ${F(looR[0],1)}% Nested LOO)`;
+      const methodNote=document.querySelector('.validation-method-note span');
+      if(methodNote)methodNote.textContent=`Recomputed live from ai/calibration_data_1d.csv and the saved nested runs: core in-sample MAPE is ${F(coreIn,2)}% (5 runs) and the 13-run combined in-sample MAPE is ${F(combIn,2)}% (optimistic by construction). Nested leave-one-out (all fitted constants refit per fold, 3 seeds) gives ${F(looR[0],1)}-${F(looR[1],1)}%; nested leave-one-mission-out gives ${F(lomoR[0],1)}-${F(lomoR[1],1)}% and is unstable when BASS-II is held out. Calibration data is 0g only, so 1g, lunar and Mars outputs are extrapolated.`;
       const rows=BEN.map((b,i)=>{
         const tier=b[9]==='core'?'<span class="bdg ok" style="font-size:10px">Core</span>':'<span class="bdg warn" style="font-size:10px">Extended</span>';
         const err=((pp[i]-b[8])/b[8]*100>=0?'+':'')+F((pp[i]-b[8])/b[8]*100,1)+'%';
@@ -2279,7 +2316,7 @@ async function renderWorkbench(tName){
           <div class="kpi"><div class="kpi-k">Saffire Core Error</div><div class="kpi-v">${F(coreP.mp,2)}<small>% MAPE</small></div><div class="kpi-d">R² = ${F(coreP.r2,3)} across${coreP.n} core flights</div></div>
           <div class="kpi"><div class="kpi-k">All-13 Flights Error</div><div class="kpi-v">${F(allP.mp,2)}<small>% MAPE</small></div><div class="kpi-d">Includes rods, low-P &amp; narrow sheets</div></div>
           <div class="kpi"><div class="kpi-k">AI Surrogate Error</div><div class="kpi-v">${F(allA.mp,2)}<small>% MAPE</small></div><div class="kpi-d">41-feature PyTorch deep ensemble</div></div>
-          <div class="kpi"><div class="kpi-k">Fully Nested LOO (3 Seeds)</div><div class="kpi-v">10.4-12.3<small>% MAPE</small></div><div class="kpi-d">All 16 empirical constants refit from scratch per fold (median APE 6.8-11.2%).</div></div>
+          <div class="kpi"><div class="kpi-k">Fully Nested LOO (3 Seeds)</div><div class="kpi-v">${F(looR[0],1)}-${F(looR[1],1)}<small>% MAPE</small></div><div class="kpi-d">All fitted constants refit per fold. Nested leave-one-mission-out: ${F(lomoR[0],1)}-${F(lomoR[1],1)}% (unstable when BASS-II is held out).</div></div>
         </div>
         ${plot({x0:0,x1:1.6,y0:0,y1:Math.max(2,...pp,...pa)*1.05,xl:'Actual NASA Spaceflight Measurement (mm/s)',yl:'Model Predicted (mm/s)',ln:[[0,0,1.6,1.6]],pt:[...BEN.map((b,i)=>[b[8],pp[i],'','#38BDF8']),...BEN.map((b,i)=>[b[8],pa[i],'','#FBBF24'])]})}
         ${tbl(['NASA Experiment','Material','Set','Actual (mm/s)','Physics (mm/s)','Error','AI Ensemble'],rows)}`;
@@ -2600,7 +2637,14 @@ function wire(){
 }
 
 const dlBtn=$('dlReadmeBtn');
-if(dlBtn)dlBtn.onclick=e=>{e.preventDefault();const md=`# Ashes of Microgravity\n\n- Core In-Sample MAPE: 2.83% (5 runs)\n- Combined In-Sample MAPE: 5.90% (13 runs)\n- Fully Nested LOO MAPE: 10.4-12.3% (16 constants, 3 seeds)\n- Materials: 118 (3 flight-calibrated)\n- Toxicology: NASA JSC 20584 + ISO 13571\n\nAuthor: Satyam Sharma (B.Tech CSE)\nLicense: Apache 2.0`;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));a.download='Ashes_of_Microgravity_README.md';a.click();};
+if(dlBtn)dlBtn.onclick=async e=>{
+  e.preventDefault();
+  let vs={};
+  try{vs=(await call('metadata')).validation_summary||{};}catch(_){}
+  const loo=vs.nested_loo_range_pct||[10.42,12.26], lomo=vs.nested_lomo_range_pct||[8.07,19.94];
+  const md=`# Ashes of Microgravity\n\nResearch and educational screening tool. Not medical advice, not a certified safety assessment, and not a substitute for NASA-STD-6001B testing.\n\n## Validation (from /metadata)\n- Core in-sample MAPE: ${vs.core_in_sample_mape_pct??'2.83'}% (5 runs)\n- Extended in-sample MAPE: ${vs.extended_in_sample_mape_pct??'7.83'}% (8 runs)\n- Combined in-sample MAPE: ${vs.combined_in_sample_mape_pct??'5.90'}% (13 runs; optimistic by construction)\n- Nested leave-one-out MAPE: ${loo[0]}-${loo[1]}% (all fitted constants refit per fold, 3 seeds)\n- Nested leave-one-mission-out MAPE: ${lomo[0]}-${lomo[1]}% (unstable when BASS-II is held out)\n- Calibration data is 0g only; 1g/lunar/Mars predictions are extrapolated\n\n## Limits\n- 13 flight runs for 16 fitted constants: several constants are weakly constrained\n- Materials: 118, only 3 have flight data\n- Toxicology: 14 materials have SFPE yields, the rest use chemical-class defaults. Simplified FED/COHb. Illustrative only.\n\nAuthor: Satyam Sharma (B.Tech CSE)\nLicense: Apache 2.0`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([md],{type:'text/markdown'}));a.download='Ashes_of_Microgravity_README.md';a.click();
+};
 
 async function boot(){
   flameGL($('hg'),()=>0.02);
