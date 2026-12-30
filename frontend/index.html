@@ -194,7 +194,7 @@ th{color:var(--amb);font:600 11px 'JetBrains Mono',monospace;position:sticky;top
 .ai:empty{display:none}
 .search-row{display:flex;gap:8px}
 .pl{width:100%;height:auto;display:block}
-.pl text{fill:#94A3B8;font:11px 'JetBrains Mono',monospace}
+.pl text{fill:#53666B;font:11px 'JetBrains Mono',monospace}
 .fm{font:13px/1.9 'JetBrains Mono',monospace;color:var(--tx-soft)}
 .fm b{color:var(--amb)}
 .sk{height:14px;border-radius:8px;margin:12px 0;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.12),rgba(255,255,255,.04));background-size:200% 100%;animation:sk 1.2s linear infinite}
@@ -695,7 +695,7 @@ nav.app-sidebar a.side-link.active{background:rgba(126,177,164,.14)!important;co
 .hero-secondary small{color:#8fa7a0;font:600 7px 'JetBrains Mono',monospace;letter-spacing:.1em}
 .play-icon{font-size:9px;color:#e0a06b}
 .hero-trust-note{display:flex;align-items:flex-start;gap:9px;max-width:500px;margin-top:27px;color:#879f99;font-size:9px;line-height:1.6}
-.trust-mark{display:grid;place-items:center;flex:none;width:14px;height:14px;border:1px solid rgba(137,181,166,.45);border-radius:50%;color:#9cc3b0;font:600 8px Georgia,serif}
+.trust-mark{display:grid;place-items:center;flex:none;width:18px;height:18px;border:1px solid #9fc9b4;border-radius:50%;background:#9fc9b4;color:#10262c;font:700 11px Georgia,serif}
 .hero-art-card{position:relative;width:100%;max-width:590px;margin:0 auto;border:1px solid rgba(211,231,218,.16);border-radius:8px;background:rgba(7,20,25,.44);box-shadow:0 28px 75px rgba(4,17,21,.24);overflow:hidden}
 .hero-art-head,.hero-art-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 15px;color:#9bb2aa;font:600 7px 'JetBrains Mono',monospace;letter-spacing:.13em}
 .hero-art-head{border-bottom:1px solid rgba(211,231,218,.1)}
@@ -777,7 +777,7 @@ nav.app-sidebar a.side-link.active{background:rgba(126,177,164,.14)!important;co
 #toxicology #toxOut .kpi-4 .kpi{min-height:104px}
 #workbench #wbPanel{min-height:260px}
 #research .research-grid{grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr)}
-footer{max-width:none;margin:0;padding:24px clamp(22px,3.5vw,52px);border-top:1px solid rgba(26,53,57,.12);color:#788987;background:#e9ede6;font-size:8px}
+footer{max-width:none;margin:0;padding:24px clamp(22px,3.5vw,52px);border-top:1px solid rgba(26,53,57,.12);color:#5E7175;background:#e9ede6;font-size:8px}
 #toast{z-index:130}
 .story-theater{z-index:150}
 
@@ -1089,7 +1089,7 @@ body.sidebar-collapsed #pg{left:0!important}
 .research-ask-head{display:flex;justify-content:space-between;gap:18px;align-items:flex-start}
 .research-ask-head h3{margin:7px 0 5px;color:#203d42;font-size:20px;letter-spacing:-.04em}
 .research-ask-head p{max-width:660px;margin:0;color:#748585;font-size:9px;line-height:1.7}
-.ask-mark{display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:50%;background:#e8eee7;color:#c46e4d;font:700 9px 'JetBrains Mono',monospace}
+.ask-mark{display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:50%;background:#173139;border:1px solid rgba(228,170,123,.5);color:#e4aa7b;font:700 10px 'JetBrains Mono',monospace}
 .research-search-row{margin-top:17px;align-items:stretch}
 .research-search-row input{min-width:0;flex:1;background:#f3f5ee!important;border:1px solid rgba(24,55,60,.16)!important;color:#203e43!important;border-radius:5px!important;padding:12px 14px!important;font:500 9px 'Plus Jakarta Sans',sans-serif!important}
 .research-search-row .btn{flex:none;border-radius:5px!important}
@@ -1298,6 +1298,22 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
   .research-team-row .license-note{margin-left:0!important;margin-top:6px!important;white-space:normal!important}
 }
 </style>
+<style id="label-contrast-v1">
+.preset-code{color:#5F7570}
+.viewport-sep{color:#8A9994}
+.architecture-index{color:#6E817C}
+.corpus-note{color:#5F7370}
+.corpus-count small{color:#5C7470}
+.license-note{color:#66797A}
+.overview-card-top{color:#62777A}
+.overview-card-arrow{color:#B8643C}
+.overview-card-link b{color:#B4562F}
+.scenario-bar-label small{color:#5F7370}
+.viewport-meta span{color:#5F7370}
+.viewport-toolbar-label{color:#5F7370}
+#lab .pde-leg{color:#53666B}
+.lab-footnote{color:#53666B}
+</style>
 <style id="pde-fix-v6">
 
 #lab #pdeCv{
@@ -1397,11 +1413,13 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
               <text x="34" y="316">HOT GAS RISES</text><text x="34" y="332" fill="#d8a274">UPWARD PLUME</text>
             </g>
             <g>
-              <ellipse cx="480" cy="211" rx="105" ry="91" fill="#4c9cac" opacity=".18" filter="url(#softGlow)"/>
+              <ellipse cx="480" cy="211" rx="112" ry="98" fill="#0d2932" opacity=".9"/>
+              <ellipse cx="480" cy="211" rx="112" ry="98" fill="none" stroke="#79b7b6" stroke-opacity=".45" stroke-width="1"/>
+              <ellipse cx="480" cy="211" rx="105" ry="91" fill="#4c9cac" opacity=".3" filter="url(#softGlow)"/>
               <ellipse cx="480" cy="211" rx="83" ry="72" fill="url(#blueFlame)"/>
-              <ellipse cx="480" cy="211" rx="57" ry="49" fill="none" stroke="#8dc9c5" stroke-opacity=".55" stroke-width="1.3"/>
-              <ellipse cx="480" cy="211" rx="39" ry="34" fill="none" stroke="#d7eee0" stroke-opacity=".35" stroke-dasharray="3 6"/>
-              <ellipse cx="480" cy="211" rx="22" ry="18" fill="#d8eee5" opacity=".72" filter="url(#tightGlow)"/>
+              <ellipse cx="480" cy="211" rx="57" ry="49" fill="none" stroke="#8dc9c5" stroke-opacity=".75" stroke-width="1.5"/>
+              <ellipse cx="480" cy="211" rx="39" ry="34" fill="none" stroke="#d7eee0" stroke-opacity=".6" stroke-dasharray="3 6"/>
+              <ellipse cx="480" cy="211" rx="22" ry="18" fill="#d8eee5" opacity=".8" filter="url(#tightGlow)"/>
               <path d="M405 277H555" stroke="#d4d7c5" stroke-width="5" stroke-linecap="round"/>
               <path d="M405 284H555" stroke="#6d8981" stroke-width="1"/>
               <g fill="#d5e9dc" opacity=".7"><circle cx="390" cy="169" r="3"/><circle cx="557" cy="157" r="2.5"/><circle cx="566" cy="244" r="3"/><circle cx="407" cy="242" r="2"/><circle cx="520" cy="112" r="2"/><circle cx="449" cy="115" r="2.5"/><circle cx="585" cy="204" r="2"/></g>
@@ -2158,7 +2176,7 @@ function renderToxicology(tox){
   const gasBars=Object.keys(gasLabels).map(g=>{
     const info=gases[g]||{ppm:0,nasa_smac_1h_ppm:1,smac_1h_ratio:0,exceeds_1h_smac:false};
     const pct=Math.min(100,info.smac_1h_ratio*50);
-    const col=info.exceeds_1h_smac?'#EF4444':(info.smac_1h_ratio>=0.5?'#F59E0B':'#10B981');
+    const col=info.exceeds_1h_smac?'#D9483B':(info.smac_1h_ratio>=0.5?'#B45309':'#0E7C5A');
     return `<div class="gas-row">
       <div class="gas-head">
         <span>${gasLabels[g]}</span>
@@ -2181,7 +2199,7 @@ function renderToxicology(tox){
 
   const curveSvg=tl.length?`<svg viewBox="0 0 ${W} ${H}" class="pl">
     <line x1="${pL}" x2="${W-pR}" y1="${yCohb(20)}" y2="${yCohb(20)}" stroke="rgba(239,68,68,.5)" stroke-dasharray="4 4"/>
-    <text x="${pL+4}" y="${yCohb(20)-5}" style="fill:#F87171;font-size:10px">Danger Line: 20% Blood COHb / 0.30 FED</text>
+    <text x="${pL+4}" y="${yCohb(20)-5}" style="fill:#C0392B;font-size:10px">Danger Line: 20% Blood COHb / 0.30 FED</text>
     ${maskX?`<line x1="${maskX}" x2="${maskX}" y1="${pT}" y2="${pT+ph}" stroke="#38BDF8" stroke-dasharray="3 3"/><text x="${maskX+4}" y="${pT+12}" style="fill:#38BDF8;font-size:10px">100% O₂ Mask On</text>`:''}
     <path d="${cohbPath}" fill="none" stroke="#FBBF24" stroke-width="3"/>
     <path d="${fedPath}" fill="none" stroke="#EF4444" stroke-width="2.5"/>
@@ -2231,7 +2249,7 @@ function renderToxicology(tox){
 
     <div class="tox-split">
       <div class="panel">
-        <div class="kpi-k"><span>Blood COHb% &amp; Toxicity Over Time</span><span><span style="color:#FBBF24">━ COHb%</span> &nbsp; <span style="color:#EF4444">━ FED</span></span></div>
+        <div class="kpi-k"><span>Blood COHb% &amp; Toxicity Over Time</span><span><span style="color:#B7791F">━ COHb%</span> &nbsp; <span style="color:#C0392B">━ FED</span></span></div>
         ${curveSvg}
         <div class="kpi-d">${esc(tox.clinical_mechanism)}</div>
       </div>
@@ -2448,7 +2466,7 @@ async function renderWorkbench(tName){
           <div class="kpi"><div class="kpi-k">AI Surrogate Error</div><div class="kpi-v">${F(allA.mp,2)}<small>% MAPE</small></div><div class="kpi-d">41-feature PyTorch deep ensemble</div></div>
           <div class="kpi"><div class="kpi-k">Fully Nested LOO (3 Seeds)</div><div class="kpi-v">${F(looR[0],1)}-${F(looR[1],1)}<small>% MAPE</small></div><div class="kpi-d">All fitted constants refit per fold. Nested leave-one-mission-out: ${F(lomoR[0],1)}-${F(lomoR[1],1)}% (unstable when BASS-II is held out).</div></div>
         </div>
-        ${plot({x0:0,x1:1.6,y0:0,y1:Math.max(2,...pp,...pa)*1.05,xl:'Actual NASA Spaceflight Measurement (mm/s)',yl:'Model Predicted (mm/s)',ln:[[0,0,1.6,1.6]],pt:[...BEN.map((b,i)=>[b[8],pp[i],'','#38BDF8']),...BEN.map((b,i)=>[b[8],pa[i],'','#FBBF24'])]})}
+        ${plot({x0:0,x1:1.6,y0:0,y1:Math.max(2,...pp,...pa)*1.05,xl:'Actual NASA Spaceflight Measurement (mm/s)',yl:'Model Predicted (mm/s)',ln:[[0,0,1.6,1.6]],pt:[...BEN.map((b,i)=>[b[8],pp[i],'','#0E86B8']),...BEN.map((b,i)=>[b[8],pa[i],'','#C77A0A'])]})}
         ${tbl(['NASA Experiment','Material','Set','Actual (mm/s)','Physics (mm/s)','Error','AI Ensemble'],rows)}`;
     }else if(tName==='ranking'){
       const pool=[...new Set([q.m,SIBAL,NOMEX,KAPTON,PEEK,PMMA,PVC,PTFE,FPUR])].filter(n=>MB[n]);
@@ -2471,8 +2489,8 @@ async function renderWorkbench(tName){
       const rs=await many(gs,g=>pr(q,{g}));
       const ys=rs.map(r=>r.flame_spread_mms);
       box.innerHTML=plot({xs:gs,ys,x0:0,x1:1.2,y0:0,y1:Math.max(...ys,.1)*1.1,xl:'Gravity Level (g)',yl:'Flame Spread (mm/s)',xd:2,
-        vl:[[0,'ISS 0g','#38BDF8'],[.16,'Moon','#FBBF24'],[.38,'Mars','#F87171'],[1,'Earth','#10B981']],
-        pt:[[Math.min(q.g,1.2),LAST?.flame_spread_mms||0,'Current','#EF4444']]});
+        vl:[[0,'ISS 0g','#1B7FA8'],[.16,'Moon','#B7791F'],[.38,'Mars','#C0453A'],[1,'Earth','#1F7A58']],
+        pt:[[Math.min(q.g,1.2),LAST?.flame_spread_mms||0,'Current','#D9483B']]});
     }else if(tName==='sens'){
       const r=await call('sensitivity',{material:q.m,baseline:{g_level:q.g,pressure_kPa:q.P,oxygen_pct:q.X,flow_vel_cms:q.V,thickness_mm:q.T,sample_width_mm:q.W,geometry:q.geom,edge_boundary:q.edge,configuration:q.cfg}});
       if(!r||!r.length){box.innerHTML='<p class="kpi-d">Flame is currently extinguished. Try increasing oxygen or flow to inspect parameter sensitivity.</p>';return}
@@ -2507,7 +2525,7 @@ function plot(o){
   (o.vl||[]).forEach(v=>s+=`<line x1="${X(v[0])}" x2="${X(v[0])}" y1="22" y2="${H-44}" stroke="${v[2]}" stroke-dasharray="4 4"/><text x="${X(v[0])+4}" y="32" style="fill:${v[2]}">${esc(v[1])}</text>`);
   (o.ln||[]).forEach(l=>s+=`<line x1="${X(l[0])}" y1="${Y(l[1])}" x2="${X(l[2])}" y2="${Y(l[3])}" stroke="#64748B" stroke-dasharray="5 5"/>`);
   if(o.ys)s+=`<path d="${o.xs.map((x,i)=>(i?'L':'M')+X(x).toFixed(1)+' '+Y(o.ys[i]).toFixed(1)).join('')}" fill="none" stroke="#FBBF24" stroke-width="3" stroke-linejoin="round"/>`;
-  (o.pt||[]).forEach(p=>s+=`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="6.5" fill="${p[3]||'#FBBF24'}"/><text x="${X(p[0])+8}" y="${Y(p[1])-8}" style="fill:#F8FAFC">${esc(p[2]||'')}</text>`);
+  (o.pt||[]).forEach(p=>s+=`<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="6.5" fill="${p[3]||'#FBBF24'}"/><text x="${X(p[0])+8}" y="${Y(p[1])-8}" style="fill:#1E3B41;font-weight:600">${esc(p[2]||'')}</text>`);
   return s+`<text x="${W/2-60}" y="${H-6}">${esc(o.xl)}</text><text x="6" y="14">${esc(o.yl)}</text></svg>`;
 }
 function tbl(h,r){
