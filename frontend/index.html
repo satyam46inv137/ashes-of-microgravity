@@ -309,7 +309,7 @@ select:focus,input:focus{border-color:#286F78;outline:3px solid rgba(40,111,120,
 .gq button{border-color:rgba(24,42,48,.14);background:#F3F4EE;color:#607176;border-radius:6px}
 .gq button.on{background:#D35D38;color:white;border-color:#D35D38}
 input[type=range]::-webkit-slider-runnable-track{background:#D6DDDA}
-input[type=range]::-webkit-slider-thumb{background:#D35D38;border-color:#FCFCF8}
+input[type=range]::-webkit-slider-thumb{background:#D35D38;border-color:#173139}
 #g::-webkit-slider-runnable-track{background:linear-gradient(90deg,#286F78,#7E9991 55%,#D35D38)}
 .sl label{color:#596C70;font-size:11px}.sl b{color:#1D343A}
 .adv-btn{padding:12px;border:1px solid rgba(24,42,48,.14);background:#F3F4EE;color:#52666A;border-radius:6px;font-size:10px}
@@ -1297,6 +1297,25 @@ p,li,span:not([class]):not(.bdg):not(.preset-code),td{font-size:max(11px,inherit
 @media(max-width:680px){
   .research-team-row .license-note{margin-left:0!important;margin-top:6px!important;white-space:normal!important}
 }
+</style>
+<style id="cross-browser-sliders-v1">
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent}
+input[type=range]::-webkit-slider-thumb{box-shadow:0 0 0 3px rgba(211,93,56,.2)}
+input[type=range]::-moz-range-track{height:6px;border-radius:6px;background:#D6DDDA}
+input[type=range]::-moz-range-progress{height:6px;border-radius:6px;background:#D35D38}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;box-sizing:border-box;border-radius:50%;background:#D35D38;border:2px solid #173139;box-shadow:0 0 0 3px rgba(211,93,56,.2)}
+#g::-moz-range-track{background:linear-gradient(90deg,#286F78,#7E9991 55%,#D35D38)}
+#g::-moz-range-progress{background:transparent}
+#lab .lab-control-panel input[type=range]::-webkit-slider-thumb{box-shadow:0 0 0 3px rgba(223,161,106,.2)}
+#lab .lab-control-panel input[type=range]::-moz-range-track{background:#365159}
+#lab .lab-control-panel input[type=range]::-moz-range-progress{background:#DFA16A}
+#lab .lab-control-panel input[type=range]::-moz-range-thumb{background:#DFA16A;border-color:#173139;box-shadow:0 0 0 3px rgba(223,161,106,.2)}
+#lab .lab-control-panel #g::-moz-range-track{background:linear-gradient(90deg,#5D9DA0,#DFA16A)}
+#lab .lab-control-panel #g::-moz-range-progress{background:transparent}
+#toxicology .tox-layout>aside input[type=range]::-webkit-slider-thumb{box-shadow:0 0 0 3px rgba(223,161,106,.2)}
+#toxicology .tox-layout>aside input[type=range]::-moz-range-track{background:#365159}
+#toxicology .tox-layout>aside input[type=range]::-moz-range-progress{background:#DFA16A}
+#toxicology .tox-layout>aside input[type=range]::-moz-range-thumb{background:#DFA16A;border-color:#173139;box-shadow:0 0 0 3px rgba(223,161,106,.2)}
 </style>
 <style id="label-contrast-v1">
 .preset-code{color:#5F7570}
